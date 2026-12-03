@@ -1,0 +1,6 @@
+{
+  "name": "Physio Hack",
+  "description": "Release stiff shoulders, neck, hands, and tired eyes with private webcam micro-breaks, posture coaching, and 7 calm desk games. Start free.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

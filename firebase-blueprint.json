@@ -1,0 +1,689 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated Physio Hack user profile with progression, readiness metrics, and monetization entitlements.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 150
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "xp": {
+          "type": "number"
+        },
+        "level": {
+          "type": "number"
+        },
+        "streak": {
+          "type": "number"
+        },
+        "lastSessionDate": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "deskReadinessScore": {
+          "type": "number"
+        },
+        "totalEstimatedCalories": {
+          "type": "number"
+        },
+        "totalSessions": {
+          "type": "number"
+        },
+        "coinBalance": {
+          "type": "number"
+        },
+        "weightKg": {
+          "type": "number"
+        },
+        "sessionDurationMin": {
+          "type": "number"
+        },
+        "entitlements": {
+          "type": "object",
+          "description": "Sparks shop ownership, equipped theme/audio/protocol, admin/paid Pro & Insights flags, and Firestore-tracked one-time 30-day Pro Free Trial timestamps (proTrialStartedAt, proTrialExpiresAt) automatically initialized on first login."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "photoURL",
+        "xp",
+        "level",
+        "streak",
+        "lastSessionDate",
+        "deskReadinessScore",
+        "totalEstimatedCalories",
+        "totalSessions",
+        "coinBalance",
+        "weightKg",
+        "sessionDurationMin",
+        "entitlements",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PhysioSession": {
+      "title": "PhysioSession",
+      "description": "Completed micro-break session summary persisted once at session end.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "protocolId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "durationSec": {
+          "type": "number"
+        },
+        "exercisesCompleted": {
+          "type": "number"
+        },
+        "formAccuracy": {
+          "type": "number"
+        },
+        "symmetryIndex": {
+          "type": "number"
+        },
+        "holdStabilityVariance": {
+          "type": "number"
+        },
+        "jerkyEvents": {
+          "type": "number"
+        },
+        "estimatedCalories": {
+          "type": "number"
+        },
+        "xpEarned": {
+          "type": "number"
+        },
+        "coinsEarned": {
+          "type": "number"
+        },
+        "standingResetCompleted": {
+          "type": "boolean"
+        },
+        "inputMode": {
+          "type": "string",
+          "enum": ["camera", "simulated"],
+          "maxLength": 16
+        },
+        "completedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "protocolId",
+        "durationSec",
+        "exercisesCompleted",
+        "formAccuracy",
+        "symmetryIndex",
+        "holdStabilityVariance",
+        "jerkyEvents",
+        "estimatedCalories",
+        "xpEarned",
+        "coinsEarned",
+        "standingResetCompleted",
+        "inputMode",
+        "completedAt"
+      ]
+    },
+    "ShopItem": {
+      "title": "ShopItem",
+      "description": "Live catalog item for themes, Web Audio soundscapes, specialized physio protocols, and passes managed by admins.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "category": {
+          "type": "string",
+          "enum": ["theme", "audio", "protocol", "pass"],
+          "maxLength": 24
+        },
+        "priceCoins": {
+          "type": "number"
+        },
+        "proOnly": {
+          "type": "boolean"
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "name", "category", "priceCoins", "proOnly", "isActive", "updatedAt"]
+    },
+    "GameMechanicsConfig": {
+      "title": "GameMechanicsConfig",
+      "description": "Live remotely tunable game mechanic and clinical pacing parameters bounded by physiological safety limits.",
+      "type": "object",
+      "properties": {
+        "dailyBreakGoal": { "type": "number" },
+        "hpGraceHours": { "type": "number" },
+        "hpDrainPerHour": { "type": "number" },
+        "hpOvernightDrainPerHour": { "type": "number" },
+        "hpFloor": { "type": "number" },
+        "hpHealPerRep": { "type": "number" },
+        "hpHealStageBonus": { "type": "number" },
+        "hpHealStandingBonus": { "type": "number" },
+        "xpMultiplier": { "type": "number" },
+        "sparksMultiplier": { "type": "number" },
+        "breathInhaleSec": { "type": "number" },
+        "breathExhaleSec": { "type": "number" },
+        "shrugHoldSec": { "type": "number" },
+        "jerkSensitivity": { "type": "number" },
+        "guardianDefaultSensitivitySec": { "type": "number" },
+        "updatedByEmail": { "type": "string", "maxLength": 150 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "dailyBreakGoal",
+        "hpGraceHours",
+        "hpDrainPerHour",
+        "hpOvernightDrainPerHour",
+        "hpFloor",
+        "hpHealPerRep",
+        "hpHealStageBonus",
+        "hpHealStandingBonus",
+        "xpMultiplier",
+        "sparksMultiplier",
+        "breathInhaleSec",
+        "breathExhaleSec",
+        "shrugHoldSec",
+        "jerkSensitivity",
+        "guardianDefaultSensitivitySec",
+        "updatedByEmail",
+        "updatedAt"
+      ]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Split-collection admin role grant record managed exclusively by the verified owner admin.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 150
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "grantedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "grantedByEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 150
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "grantedByUid", "grantedByEmail", "createdAt"]
+    },
+    "AdminAuditLog": {
+      "title": "AdminAuditLog",
+      "description": "Immutable append-only audit entry recording admin configuration, user entitlement, role, and catalog updates.",
+      "type": "object",
+      "properties": {
+        "actorUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 150
+        },
+        "actionType": {
+          "type": "string",
+          "enum": [
+            "mechanics_update",
+            "mechanics_reset",
+            "user_entitlement_update",
+            "user_sparks_adjust",
+            "catalog_update",
+            "admin_role_change",
+            "waitlist_update",
+            "feedback_update"
+          ],
+          "maxLength": 40
+        },
+        "targetId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["actorUid", "actorEmail", "actionType", "targetId", "summary", "createdAt"]
+    },
+    "GameRoom": {
+      "title": "GameRoom",
+      "description": "Ephemeral 2-player online Ping Pong room for 4-character room-code matchmaking, WebRTC SDP/ICE signaling, and throttled state sync fallback.",
+      "type": "object",
+      "properties": {
+        "roomCode": {
+          "type": "string",
+          "maxLength": 8,
+          "pattern": "^[A-Z0-9]{4,8}$"
+        },
+        "gameId": {
+          "type": "string",
+          "enum": ["zen-paddle-rally"],
+          "maxLength": 32
+        },
+        "status": {
+          "type": "string",
+          "enum": ["waiting", "active", "finished", "closed"],
+          "maxLength": 16
+        },
+        "hostUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "hostName": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "guestUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "guestName": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "offerSdp": {
+          "type": "string",
+          "maxLength": 12000
+        },
+        "answerSdp": {
+          "type": "string",
+          "maxLength": 12000
+        },
+        "hostIce": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 600
+          }
+        },
+        "guestIce": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 600
+          }
+        },
+        "hostSync": {
+          "type": "string",
+          "maxLength": 900
+        },
+        "guestSync": {
+          "type": "string",
+          "maxLength": 900
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "roomCode",
+        "gameId",
+        "status",
+        "hostUid",
+        "hostName",
+        "guestUid",
+        "guestName",
+        "offerSdp",
+        "answerSdp",
+        "hostIce",
+        "guestIce",
+        "hostSync",
+        "guestSync",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WaitlistLead": {
+      "title": "WaitlistLead",
+      "description": "Pro Pass paid-billing early access waitlist signup keyed by verified user UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 150
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "planInterest": {
+          "type": "string",
+          "enum": ["pro_pass"],
+          "maxLength": 32
+        },
+        "billingPreference": {
+          "type": "string",
+          "enum": ["annual", "monthly", "undecided"],
+          "maxLength": 24
+        },
+        "featureInterests": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "posture_guardian",
+              "workstation_audit",
+              "recovery_tracks",
+              "clinical_reports",
+              "pro_protocols",
+              "studio_audio"
+            ],
+            "maxLength": 32
+          }
+        },
+        "sourceSurface": {
+          "type": "string",
+          "enum": ["plans", "posture_guardian", "biomechanics", "home_copilot"],
+          "maxLength": 32
+        },
+        "accountTierAtSignup": {
+          "type": "string",
+          "enum": ["free", "trial_active", "trial_expired"],
+          "maxLength": 24
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "status": {
+          "type": "string",
+          "enum": ["new", "contacted", "invited", "archived"],
+          "maxLength": 24
+        },
+        "adminNote": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "planInterest",
+        "billingPreference",
+        "featureInterests",
+        "sourceSurface",
+        "accountTierAtSignup",
+        "note",
+        "status",
+        "adminNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProWorkspace": {
+      "title": "ProWorkspace",
+      "description": "User-scoped Pro ergonomic workspace storing up to 5 Multi-Desk calibration profiles, latest 60-second Workstation Audit score, and 7-day clinical recovery track progression.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "activeDeskProfileId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "deskProfiles": {
+          "type": "array",
+          "description": "Bounded list (max 5) of named desk calibration baselines."
+        },
+        "latestAudit": {
+          "type": "object",
+          "description": "Nullable latest deterministic 60-second workstation ergonomic audit result."
+        },
+        "activeTrack": {
+          "type": "object",
+          "description": "Nullable active or recently completed 7-day clinical recovery track state."
+        },
+        "completedTrackIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["tech-neck-7d", "coder-wrist-7d", "eye-screen-7d"],
+            "maxLength": 32
+          }
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "activeDeskProfileId",
+        "deskProfiles",
+        "latestAudit",
+        "activeTrack",
+        "completedTrackIds",
+        "updatedAt"
+      ]
+    },
+    "UserFeedback": {
+      "title": "UserFeedback",
+      "description": "User-submitted 1-5 star review, feature request, usability note, or bug report with admin triage status and optional team reply.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 150
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "rating": {
+          "type": "number"
+        },
+        "category": {
+          "type": "string",
+          "enum": ["praise", "feature_idea", "bug_report", "usability", "clinical_content"],
+          "maxLength": 24
+        },
+        "area": {
+          "type": "string",
+          "enum": ["exercises", "game_room", "posture_guardian", "insights", "audio_voice", "general"],
+          "maxLength": 24
+        },
+        "sourceSurface": {
+          "type": "string",
+          "enum": ["header", "session_summary", "workspace", "footer"],
+          "maxLength": 24
+        },
+        "message": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 800
+        },
+        "locale": {
+          "type": "string",
+          "enum": ["en", "my"],
+          "maxLength": 8
+        },
+        "accountTier": {
+          "type": "string",
+          "enum": ["free", "trial_active", "pro"],
+          "maxLength": 24
+        },
+        "status": {
+          "type": "string",
+          "enum": ["new", "reviewed", "planned", "resolved"],
+          "maxLength": 24
+        },
+        "adminReply": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "uid",
+        "email",
+        "displayName",
+        "rating",
+        "category",
+        "area",
+        "sourceSurface",
+        "message",
+        "locale",
+        "accountTier",
+        "status",
+        "adminReply",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user progression, settings, and entitlement profile readable/writable by the owning user and support-managed by verified admins."
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/PhysioSession" },
+      "description": "Immutable completed micro-break session summaries scoped to the owning user."
+    },
+    "/users/{userId}/proWorkspace/{docId}": {
+      "schema": { "$ref": "#/entities/ProWorkspace" },
+      "description": "Single user-owned Pro studio workspace document (docId == 'studio') storing Multi-Desk profiles, Workstation Audit scores, and 7-day Recovery Track state."
+    },
+    "/shopItems/{itemId}": {
+      "schema": { "$ref": "#/entities/ShopItem" },
+      "description": "Sparks catalog of themes, audio packs, and protocols readable by clients when active and managed by verified admins."
+    },
+    "/appConfig/{configId}": {
+      "schema": { "$ref": "#/entities/GameMechanicsConfig" },
+      "description": "Live remotely configurable game mechanics document (gameMechanics) publicly readable and strictly admin-writable."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Split-collection admin role grants managed exclusively by the verified owner admin."
+    },
+    "/adminAuditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminAuditLog" },
+      "description": "Immutable append-only operational audit trail readable and creatable only by verified admins."
+    },
+    "/gameRooms/{roomCode}": {
+      "schema": { "$ref": "#/entities/GameRoom" },
+      "description": "Private 2-player online Ping Pong rooms accessible by direct room code only (no collection listing) for verified users."
+    },
+    "/waitlistLeads/{leadId}": {
+      "schema": { "$ref": "#/entities/WaitlistLead" },
+      "description": "Pro Pass paid-billing waitlist leads keyed by verified user UID; owner can create/read/update preferences, admins can list/review/update status."
+    },
+    "/userFeedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/UserFeedback" },
+      "description": "Verified user reviews, feature requests, and bug reports; owner can create and view own submissions/replies, verified admins can list, triage status, reply, or delete."
+    }
+  }
+}

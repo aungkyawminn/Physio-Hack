@@ -1,0 +1,1170 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable hardened primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Verified owner bootstrap admin (strictly requires email_verified == true)
+    function isOwnerAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'aungkyawminn.aya@gmail.com';
+    }
+
+    // Split-collection admin role lookup
+    function isFirestoreAdmin() {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isAdmin() {
+      return isOwnerAdmin() || isFirestoreAdmin();
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRoomCode(code) {
+      return code is string && code.size() >= 4 && code.size() <= 8 && code.matches('^[A-Z0-9]{4,8}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidEntitlements(ent) {
+      return ent is map
+        && ent.keys().hasAll([
+          'isPro',
+          'unlockedInsights',
+          'ownedItemIds',
+          'equippedThemeId',
+          'equippedAudioId',
+          'equippedProtocolId'
+        ])
+        && ent.keys().hasOnly([
+          'isPro',
+          'unlockedInsights',
+          'ownedItemIds',
+          'equippedThemeId',
+          'equippedAudioId',
+          'equippedProtocolId',
+          'proTrialStartedAt',
+          'proTrialExpiresAt'
+        ])
+        && ent.isPro is bool
+        && ent.unlockedInsights is bool
+        && ent.ownedItemIds is list
+        && ent.ownedItemIds.size() <= 50
+        && (ent.ownedItemIds.size() == 0 || (ent.ownedItemIds[0] is string && ent.ownedItemIds[0].size() <= 64))
+        && ent.equippedThemeId is string && ent.equippedThemeId.size() >= 1 && ent.equippedThemeId.size() <= 64
+        && ent.equippedAudioId is string && ent.equippedAudioId.size() >= 1 && ent.equippedAudioId.size() <= 64
+        && ent.equippedProtocolId is string && ent.equippedProtocolId.size() >= 1 && ent.equippedProtocolId.size() <= 64
+        && (!('proTrialStartedAt' in ent) || ent.proTrialStartedAt == null || ent.proTrialStartedAt is timestamp)
+        && (!('proTrialExpiresAt' in ent) || ent.proTrialExpiresAt == null || ent.proTrialExpiresAt is timestamp);
+    }
+
+    function hasTrialRecorded(ent) {
+      return ('proTrialStartedAt' in ent) && ent.proTrialStartedAt != null;
+    }
+
+    function isUnchangedTrialFields(nextEnt, prevEnt) {
+      return (
+          (
+            (!('proTrialStartedAt' in nextEnt) || nextEnt.proTrialStartedAt == null)
+            && (!('proTrialStartedAt' in prevEnt) || prevEnt.proTrialStartedAt == null)
+          )
+          || (
+            ('proTrialStartedAt' in nextEnt)
+            && ('proTrialStartedAt' in prevEnt)
+            && nextEnt.proTrialStartedAt == prevEnt.proTrialStartedAt
+          )
+        )
+        && (
+          (
+            (!('proTrialExpiresAt' in nextEnt) || nextEnt.proTrialExpiresAt == null)
+            && (!('proTrialExpiresAt' in prevEnt) || prevEnt.proTrialExpiresAt == null)
+          )
+          || (
+            ('proTrialExpiresAt' in nextEnt)
+            && ('proTrialExpiresAt' in prevEnt)
+            && nextEnt.proTrialExpiresAt == prevEnt.proTrialExpiresAt
+          )
+        );
+    }
+
+    function isValidFirstLoginTrial(ent) {
+      return (
+          (!('proTrialStartedAt' in ent) || ent.proTrialStartedAt == null)
+          && (!('proTrialExpiresAt' in ent) || ent.proTrialExpiresAt == null)
+        )
+        || (
+          ('proTrialStartedAt' in ent)
+          && ent.proTrialStartedAt == request.time
+          && ('proTrialExpiresAt' in ent)
+          && ent.proTrialExpiresAt is timestamp
+          && ent.proTrialExpiresAt >= request.time + duration.value(29, 'd')
+          && ent.proTrialExpiresAt <= request.time + duration.value(31, 'd')
+        );
+    }
+
+    function isValidOneTimeTrialActivation(nextEnt, prevEnt) {
+      return !hasTrialRecorded(prevEnt)
+        && (!('proTrialExpiresAt' in prevEnt) || prevEnt.proTrialExpiresAt == null)
+        && prevEnt.isPro == false
+        && ('proTrialStartedAt' in nextEnt)
+        && nextEnt.proTrialStartedAt == request.time
+        && ('proTrialExpiresAt' in nextEnt)
+        && nextEnt.proTrialExpiresAt is timestamp
+        && nextEnt.proTrialExpiresAt >= request.time + duration.value(29, 'd')
+        && nextEnt.proTrialExpiresAt <= request.time + duration.value(31, 'd');
+    }
+
+    function isValidUserProfile(data, expectedUid) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'email',
+          'photoURL',
+          'xp',
+          'level',
+          'streak',
+          'lastSessionDate',
+          'deskReadinessScore',
+          'totalEstimatedCalories',
+          'totalSessions',
+          'coinBalance',
+          'weightKg',
+          'sessionDurationMin',
+          'entitlements',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'email',
+          'photoURL',
+          'xp',
+          'level',
+          'streak',
+          'lastSessionDate',
+          'deskReadinessScore',
+          'totalEstimatedCalories',
+          'totalSessions',
+          'coinBalance',
+          'weightKg',
+          'sessionDurationMin',
+          'entitlements',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string && data.uid == expectedUid && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() <= 100
+        && data.email is string && data.email.size() <= 150
+        && data.photoURL is string && data.photoURL.size() <= 500
+        && data.xp is number && data.xp >= 0 && data.xp <= 10000000
+        && data.level is number && data.level >= 1 && data.level <= 999
+        && data.streak is number && data.streak >= 0 && data.streak <= 10000
+        && data.lastSessionDate is string && data.lastSessionDate.size() <= 32
+        && data.deskReadinessScore is number && data.deskReadinessScore >= 0 && data.deskReadinessScore <= 100
+        && data.totalEstimatedCalories is number && data.totalEstimatedCalories >= 0 && data.totalEstimatedCalories <= 1000000
+        && data.totalSessions is number && data.totalSessions >= 0 && data.totalSessions <= 100000
+        && data.coinBalance is number && data.coinBalance >= 0 && data.coinBalance <= 10000000
+        && data.weightKg is number && data.weightKg >= 30 && data.weightKg <= 250
+        && data.sessionDurationMin is number && data.sessionDurationMin >= 1 && data.sessionDurationMin <= 15
+        && isValidEntitlements(data.entitlements)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPhysioSession(data) {
+      return data.keys().hasAll([
+          'userId',
+          'protocolId',
+          'durationSec',
+          'exercisesCompleted',
+          'formAccuracy',
+          'symmetryIndex',
+          'holdStabilityVariance',
+          'jerkyEvents',
+          'estimatedCalories',
+          'xpEarned',
+          'coinsEarned',
+          'standingResetCompleted',
+          'inputMode',
+          'completedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'protocolId',
+          'durationSec',
+          'exercisesCompleted',
+          'formAccuracy',
+          'symmetryIndex',
+          'holdStabilityVariance',
+          'jerkyEvents',
+          'estimatedCalories',
+          'xpEarned',
+          'coinsEarned',
+          'standingResetCompleted',
+          'inputMode',
+          'completedAt'
+        ])
+        && data.userId is string && data.userId == request.auth.uid && isValidId(data.userId)
+        && data.protocolId is string && data.protocolId.size() >= 1 && data.protocolId.size() <= 64
+        && data.durationSec is number && data.durationSec >= 1 && data.durationSec <= 3600
+        && data.exercisesCompleted is number && data.exercisesCompleted >= 0 && data.exercisesCompleted <= 50
+        && data.formAccuracy is number && data.formAccuracy >= 0 && data.formAccuracy <= 100
+        && data.symmetryIndex is number && data.symmetryIndex >= 0 && data.symmetryIndex <= 100
+        && data.holdStabilityVariance is number && data.holdStabilityVariance >= 0 && data.holdStabilityVariance <= 100
+        && data.jerkyEvents is number && data.jerkyEvents >= 0 && data.jerkyEvents <= 500
+        && data.estimatedCalories is number && data.estimatedCalories >= 0 && data.estimatedCalories <= 500
+        && data.xpEarned is number && data.xpEarned >= 0 && data.xpEarned <= 10000
+        && data.coinsEarned is number && data.coinsEarned >= 0 && data.coinsEarned <= 10000
+        && data.standingResetCompleted is bool
+        && data.inputMode is string && data.inputMode.size() <= 16 && (data.inputMode == 'camera' || data.inputMode == 'simulated')
+        && data.completedAt is timestamp;
+    }
+
+    function isValidGameMechanicsConfig(data) {
+      return data.keys().hasAll([
+          'dailyBreakGoal',
+          'hpGraceHours',
+          'hpDrainPerHour',
+          'hpOvernightDrainPerHour',
+          'hpFloor',
+          'hpHealPerRep',
+          'hpHealStageBonus',
+          'hpHealStandingBonus',
+          'xpMultiplier',
+          'sparksMultiplier',
+          'breathInhaleSec',
+          'breathExhaleSec',
+          'shrugHoldSec',
+          'jerkSensitivity',
+          'guardianDefaultSensitivitySec',
+          'updatedByEmail',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'dailyBreakGoal',
+          'hpGraceHours',
+          'hpDrainPerHour',
+          'hpOvernightDrainPerHour',
+          'hpFloor',
+          'hpHealPerRep',
+          'hpHealStageBonus',
+          'hpHealStandingBonus',
+          'xpMultiplier',
+          'sparksMultiplier',
+          'breathInhaleSec',
+          'breathExhaleSec',
+          'shrugHoldSec',
+          'jerkSensitivity',
+          'guardianDefaultSensitivitySec',
+          'updatedByEmail',
+          'updatedAt'
+        ])
+        && data.dailyBreakGoal is number && data.dailyBreakGoal >= 1 && data.dailyBreakGoal <= 6
+        && data.hpGraceHours is number && data.hpGraceHours >= 0 && data.hpGraceHours <= 4
+        && data.hpDrainPerHour is number && data.hpDrainPerHour >= 0 && data.hpDrainPerHour <= 15
+        && data.hpOvernightDrainPerHour is number && data.hpOvernightDrainPerHour >= 0 && data.hpOvernightDrainPerHour <= 5
+        && data.hpFloor is number && data.hpFloor >= 10 && data.hpFloor <= 60
+        && data.hpHealPerRep is number && data.hpHealPerRep >= 1 && data.hpHealPerRep <= 20
+        && data.hpHealStageBonus is number && data.hpHealStageBonus >= 0 && data.hpHealStageBonus <= 20
+        && data.hpHealStandingBonus is number && data.hpHealStandingBonus >= 0 && data.hpHealStandingBonus <= 25
+        && data.xpMultiplier is number && data.xpMultiplier >= 0.5 && data.xpMultiplier <= 3.0
+        && data.sparksMultiplier is number && data.sparksMultiplier >= 0.5 && data.sparksMultiplier <= 3.0
+        && data.breathInhaleSec is number && data.breathInhaleSec >= 3.0 && data.breathInhaleSec <= 6.0
+        && data.breathExhaleSec is number && data.breathExhaleSec >= 4.0 && data.breathExhaleSec <= 10.0
+        && data.shrugHoldSec is number && data.shrugHoldSec >= 1.0 && data.shrugHoldSec <= 4.0
+        && data.jerkSensitivity is number && data.jerkSensitivity >= 0.5 && data.jerkSensitivity <= 2.0
+        && data.guardianDefaultSensitivitySec is number
+        && (data.guardianDefaultSensitivitySec == 10 || data.guardianDefaultSensitivitySec == 60 || data.guardianDefaultSensitivitySec == 180)
+        && data.updatedByEmail is string && data.updatedByEmail.size() <= 150
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidShopItem(data, itemId) {
+      return data.keys().hasAll([
+          'id',
+          'name',
+          'category',
+          'priceCoins',
+          'proOnly',
+          'isActive',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'name',
+          'category',
+          'priceCoins',
+          'proOnly',
+          'isActive',
+          'updatedAt'
+        ])
+        && data.id is string && data.id == itemId && data.id.size() <= 64 && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.category is string && data.category.size() <= 24
+        && (data.category == 'theme' || data.category == 'audio' || data.category == 'protocol' || data.category == 'pass')
+        && data.priceCoins is number && data.priceCoins >= 0 && data.priceCoins <= 50000
+        && data.proOnly is bool
+        && data.isActive is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRole(data, targetUid) {
+      return data.keys().hasAll([
+          'uid',
+          'email',
+          'displayName',
+          'grantedByUid',
+          'grantedByEmail',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'email',
+          'displayName',
+          'grantedByUid',
+          'grantedByEmail',
+          'createdAt'
+        ])
+        && data.uid is string && data.uid == targetUid && isValidId(data.uid)
+        && data.email is string && data.email.size() <= 150
+        && data.displayName is string && data.displayName.size() <= 100
+        && data.grantedByUid is string && data.grantedByUid == request.auth.uid && isValidId(data.grantedByUid)
+        && data.grantedByEmail is string && data.grantedByEmail.size() <= 150
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAdminAuditLog(data) {
+      return data.keys().hasAll([
+          'actorUid',
+          'actorEmail',
+          'actionType',
+          'targetId',
+          'summary',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'actorUid',
+          'actorEmail',
+          'actionType',
+          'targetId',
+          'summary',
+          'createdAt'
+        ])
+        && data.actorUid is string && data.actorUid == request.auth.uid && isValidId(data.actorUid)
+        && data.actorEmail is string && data.actorEmail.size() <= 150
+        && data.actionType is string && data.actionType.size() <= 40
+        && (
+          data.actionType == 'mechanics_update'
+          || data.actionType == 'mechanics_reset'
+          || data.actionType == 'user_entitlement_update'
+          || data.actionType == 'user_sparks_adjust'
+          || data.actionType == 'catalog_update'
+          || data.actionType == 'admin_role_change'
+          || data.actionType == 'waitlist_update'
+          || data.actionType == 'feedback_update'
+        )
+        && data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 300
+        && data.createdAt is timestamp;
+    }
+
+    function isValidIceList(listVal) {
+      return listVal is list
+        && listVal.size() <= 16
+        && (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() <= 600));
+    }
+
+    function isValidGameRoom(data, expectedCode) {
+      return data.keys().hasAll([
+          'roomCode',
+          'gameId',
+          'status',
+          'hostUid',
+          'hostName',
+          'guestUid',
+          'guestName',
+          'offerSdp',
+          'answerSdp',
+          'hostIce',
+          'guestIce',
+          'hostSync',
+          'guestSync',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'roomCode',
+          'gameId',
+          'status',
+          'hostUid',
+          'hostName',
+          'guestUid',
+          'guestName',
+          'offerSdp',
+          'answerSdp',
+          'hostIce',
+          'guestIce',
+          'hostSync',
+          'guestSync',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.roomCode is string && data.roomCode == expectedCode && isValidRoomCode(data.roomCode)
+        && data.gameId is string && data.gameId == 'zen-paddle-rally' && data.gameId.size() <= 32
+        && data.status is string && data.status.size() <= 16
+        && (data.status == 'waiting' || data.status == 'active' || data.status == 'finished' || data.status == 'closed')
+        && data.hostUid is string && isValidId(data.hostUid)
+        && data.hostName is string && data.hostName.size() <= 60
+        && data.guestUid is string && (data.guestUid == '' || isValidId(data.guestUid))
+        && data.guestName is string && data.guestName.size() <= 60
+        && data.offerSdp is string && data.offerSdp.size() <= 12000
+        && data.answerSdp is string && data.answerSdp.size() <= 12000
+        && isValidIceList(data.hostIce)
+        && isValidIceList(data.guestIce)
+        && data.hostSync is string && data.hostSync.size() <= 900
+        && data.guestSync is string && data.guestSync.size() <= 900
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWaitlistFeatureInterests(listVal) {
+      return listVal is list
+        && listVal.size() <= 6
+        && listVal.hasOnly([
+          'posture_guardian',
+          'workstation_audit',
+          'recovery_tracks',
+          'clinical_reports',
+          'pro_protocols',
+          'studio_audio'
+        ]);
+    }
+
+    function isValidDeskProfile(p) {
+      return p is map
+        && p.keys().hasAll([
+          'id',
+          'name',
+          'preset',
+          'baseline',
+          'lastAuditScore',
+          'updatedAtIso'
+        ])
+        && p.keys().hasOnly([
+          'id',
+          'name',
+          'preset',
+          'baseline',
+          'lastAuditScore',
+          'updatedAtIso'
+        ])
+        && p.id is string && p.id.size() >= 1 && p.id.size() <= 64 && isValidId(p.id)
+        && p.name is string && p.name.size() >= 1 && p.name.size() <= 40
+        && p.preset is string && p.preset.size() <= 24
+        && (p.preset == 'monitor' || p.preset == 'laptop' || p.preset == 'standing' || p.preset == 'custom')
+        && p.baseline is map && p.baseline.keys().size() <= 16
+        && (p.lastAuditScore == null || (p.lastAuditScore is number && p.lastAuditScore >= 0 && p.lastAuditScore <= 100))
+        && p.updatedAtIso is string && p.updatedAtIso.size() <= 40;
+    }
+
+    function isValidWorkstationAudit(audit) {
+      return audit is map
+        && audit.keys().hasAll([
+          'score',
+          'grade',
+          'pitchDeg',
+          'eyeScore',
+          'distanceScore',
+          'centerScore',
+          'balanceScore',
+          'recommendations',
+          'auditedAtIso'
+        ])
+        && audit.keys().hasOnly([
+          'score',
+          'grade',
+          'pitchDeg',
+          'eyeScore',
+          'distanceScore',
+          'centerScore',
+          'balanceScore',
+          'recommendations',
+          'auditedAtIso'
+        ])
+        && audit.score is number && audit.score >= 0 && audit.score <= 100
+        && audit.grade is string && audit.grade.size() <= 16
+        && (audit.grade == 'optimal' || audit.grade == 'good' || audit.grade == 'adjust')
+        && audit.pitchDeg is number && audit.pitchDeg >= -45 && audit.pitchDeg <= 45
+        && audit.eyeScore is number && audit.eyeScore >= 0 && audit.eyeScore <= 25
+        && audit.distanceScore is number && audit.distanceScore >= 0 && audit.distanceScore <= 25
+        && audit.centerScore is number && audit.centerScore >= 0 && audit.centerScore <= 25
+        && audit.balanceScore is number && audit.balanceScore >= 0 && audit.balanceScore <= 25
+        && audit.recommendations is list
+        && audit.recommendations.size() <= 6
+        && audit.recommendations.hasOnly([
+          'raise_screen',
+          'lower_screen',
+          'move_back',
+          'move_closer',
+          'center_monitor',
+          'level_armrests',
+          'optimal_setup'
+        ])
+        && audit.auditedAtIso is string && audit.auditedAtIso.size() <= 40;
+    }
+
+    function isValidActiveTrack(track) {
+      return track is map
+        && track.keys().hasAll([
+          'trackId',
+          'startedDateKey',
+          'completedDayKeys',
+          'baselineStiffness',
+          'latestStiffness',
+          'status'
+        ])
+        && track.keys().hasOnly([
+          'trackId',
+          'startedDateKey',
+          'completedDayKeys',
+          'baselineStiffness',
+          'latestStiffness',
+          'status'
+        ])
+        && track.trackId is string && track.trackId.size() <= 32
+        && (track.trackId == 'tech-neck-7d' || track.trackId == 'coder-wrist-7d' || track.trackId == 'eye-screen-7d')
+        && track.startedDateKey is string && track.startedDateKey.size() <= 32
+        && track.completedDayKeys is list
+        && track.completedDayKeys.size() <= 7
+        && (track.completedDayKeys.size() == 0 || (track.completedDayKeys[0] is string && track.completedDayKeys[0].size() <= 32))
+        && track.baselineStiffness is number && track.baselineStiffness >= 1 && track.baselineStiffness <= 5
+        && track.latestStiffness is number && track.latestStiffness >= 1 && track.latestStiffness <= 5
+        && track.status is string && track.status.size() <= 16
+        && (track.status == 'active' || track.status == 'completed');
+    }
+
+    function isValidProWorkspace(data, expectedUid) {
+      return data.keys().hasAll([
+          'uid',
+          'activeDeskProfileId',
+          'deskProfiles',
+          'latestAudit',
+          'activeTrack',
+          'completedTrackIds',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'activeDeskProfileId',
+          'deskProfiles',
+          'latestAudit',
+          'activeTrack',
+          'completedTrackIds',
+          'updatedAt'
+        ])
+        && data.uid is string && data.uid == expectedUid && isValidId(data.uid)
+        && data.activeDeskProfileId is string && data.activeDeskProfileId.size() <= 64
+        && data.deskProfiles is list && data.deskProfiles.size() <= 5
+        && (data.deskProfiles.size() <= 0 || isValidDeskProfile(data.deskProfiles[0]))
+        && (data.deskProfiles.size() <= 1 || isValidDeskProfile(data.deskProfiles[1]))
+        && (data.deskProfiles.size() <= 2 || isValidDeskProfile(data.deskProfiles[2]))
+        && (data.deskProfiles.size() <= 3 || isValidDeskProfile(data.deskProfiles[3]))
+        && (data.deskProfiles.size() <= 4 || isValidDeskProfile(data.deskProfiles[4]))
+        && (data.latestAudit == null || isValidWorkstationAudit(data.latestAudit))
+        && (data.activeTrack == null || isValidActiveTrack(data.activeTrack))
+        && data.completedTrackIds is list && data.completedTrackIds.size() <= 12
+        && data.completedTrackIds.hasOnly(['tech-neck-7d', 'coder-wrist-7d', 'eye-screen-7d'])
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWaitlistLead(data, expectedUid) {
+      return data.keys().hasAll([
+          'uid',
+          'email',
+          'displayName',
+          'planInterest',
+          'billingPreference',
+          'featureInterests',
+          'sourceSurface',
+          'accountTierAtSignup',
+          'note',
+          'status',
+          'adminNote',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'email',
+          'displayName',
+          'planInterest',
+          'billingPreference',
+          'featureInterests',
+          'sourceSurface',
+          'accountTierAtSignup',
+          'note',
+          'status',
+          'adminNote',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string && data.uid == expectedUid && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 150
+        && data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+        && data.displayName is string && data.displayName.size() <= 100
+        && data.planInterest is string && data.planInterest.size() <= 32 && data.planInterest == 'pro_pass'
+        && data.billingPreference is string && data.billingPreference.size() <= 24
+        && (
+          data.billingPreference == 'annual'
+          || data.billingPreference == 'monthly'
+          || data.billingPreference == 'undecided'
+        )
+        && isValidWaitlistFeatureInterests(data.featureInterests)
+        && data.sourceSurface is string && data.sourceSurface.size() <= 32
+        && (
+          data.sourceSurface == 'plans'
+          || data.sourceSurface == 'posture_guardian'
+          || data.sourceSurface == 'biomechanics'
+          || data.sourceSurface == 'home_copilot'
+        )
+        && data.accountTierAtSignup is string && data.accountTierAtSignup.size() <= 24
+        && (
+          data.accountTierAtSignup == 'free'
+          || data.accountTierAtSignup == 'trial_active'
+          || data.accountTierAtSignup == 'trial_expired'
+        )
+        && data.note is string && data.note.size() <= 240
+        && data.status is string && data.status.size() <= 24
+        && (
+          data.status == 'new'
+          || data.status == 'contacted'
+          || data.status == 'invited'
+          || data.status == 'archived'
+        )
+        && data.adminNote is string && data.adminNote.size() <= 240
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserFeedback(data, expectedId) {
+      return data.keys().hasAll([
+          'id',
+          'uid',
+          'email',
+          'displayName',
+          'rating',
+          'category',
+          'area',
+          'sourceSurface',
+          'message',
+          'locale',
+          'accountTier',
+          'status',
+          'adminReply',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'uid',
+          'email',
+          'displayName',
+          'rating',
+          'category',
+          'area',
+          'sourceSurface',
+          'message',
+          'locale',
+          'accountTier',
+          'status',
+          'adminReply',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id is string && data.id == expectedId && isValidId(data.id)
+        && data.uid is string && isValidId(data.uid)
+        && data.email is string && data.email.size() <= 150
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.rating is number && data.rating >= 1 && data.rating <= 5
+        && data.category is string && data.category.size() <= 24
+        && (
+          data.category == 'praise'
+          || data.category == 'feature_idea'
+          || data.category == 'bug_report'
+          || data.category == 'usability'
+          || data.category == 'clinical_content'
+        )
+        && data.area is string && data.area.size() <= 24
+        && (
+          data.area == 'exercises'
+          || data.area == 'game_room'
+          || data.area == 'posture_guardian'
+          || data.area == 'insights'
+          || data.area == 'audio_voice'
+          || data.area == 'general'
+        )
+        && data.sourceSurface is string && data.sourceSurface.size() <= 24
+        && (
+          data.sourceSurface == 'header'
+          || data.sourceSurface == 'session_summary'
+          || data.sourceSurface == 'workspace'
+          || data.sourceSurface == 'footer'
+        )
+        && data.message is string && data.message.size() >= 4 && data.message.size() <= 800
+        && data.locale is string && data.locale.size() <= 8 && (data.locale == 'en' || data.locale == 'my')
+        && data.accountTier is string && data.accountTier.size() <= 24
+        && (data.accountTier == 'free' || data.accountTier == 'trial_active' || data.accountTier == 'pro')
+        && data.status is string && data.status.size() <= 24
+        && (
+          data.status == 'new'
+          || data.status == 'reviewed'
+          || data.status == 'planned'
+          || data.status == 'resolved'
+        )
+        && data.adminReply is string && data.adminReply.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Private User Profile (PII isolated to owner + verified admins)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().entitlements.isPro == false
+        && incoming().entitlements.unlockedInsights == false
+        && isValidFirstLoginTrial(incoming().entitlements)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isOwner(userId) && (
+              // Action 1: Profile & Settings Update
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'displayName',
+                'photoURL',
+                'weightKg',
+                'sessionDurationMin',
+                'updatedAt'
+              ])
+              ||
+              // Action 2: Session Completion Progress Update
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'xp',
+                'level',
+                'streak',
+                'lastSessionDate',
+                'deskReadinessScore',
+                'totalEstimatedCalories',
+                'totalSessions',
+                'coinBalance',
+                'updatedAt'
+              ])
+              ||
+              // Action 3: Shop Purchase & One-Time 30-Day Pro Trial Activation (never self-grants permanent isPro)
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'coinBalance',
+                  'entitlements',
+                  'updatedAt'
+                ])
+                && incoming().entitlements.isPro == existing().entitlements.isPro
+                && incoming().entitlements.unlockedInsights == existing().entitlements.unlockedInsights
+                && (
+                  isUnchangedTrialFields(incoming().entitlements, existing().entitlements)
+                  || isValidOneTimeTrialActivation(incoming().entitlements, existing().entitlements)
+                )
+              )
+            )
+          )
+          ||
+          (
+            // Action 4: Verified Admin Support Grant (Pro Pass, Deep Insights, Sparks, Hero HP)
+            isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+              'coinBalance',
+              'entitlements',
+              'deskReadinessScore',
+              'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if false;
+
+      // Completed micro-break sessions (immutable summaries)
+      match /sessions/{sessionId} {
+        allow get: if isValidId(userId)
+          && isValidId(sessionId)
+          && (
+            (isOwner(userId) && existing().userId == request.auth.uid)
+            || isAdmin()
+          );
+
+        allow list: if (isOwner(userId) && existing().userId == request.auth.uid)
+          || isAdmin();
+
+        allow create: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && isValidPhysioSession(incoming())
+          && incoming().completedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if false;
+
+        allow delete: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && existing().userId == request.auth.uid;
+      }
+
+      // User-owned Pro Studio Workspace (Desk Profiles, Workstation Audit, 7-Day Recovery Track)
+      match /proWorkspace/{docId} {
+        allow get: if isValidId(userId)
+          && isValidId(docId)
+          && docId == 'studio'
+          && (isOwner(userId) || isAdmin());
+
+        allow list: if false;
+
+        allow create: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(docId)
+          && docId == 'studio'
+          && isValidProWorkspace(incoming(), userId)
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(docId)
+          && docId == 'studio'
+          && isValidProWorkspace(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'activeDeskProfileId',
+            'deskProfiles',
+            'latestAudit',
+            'activeTrack',
+            'completedTrackIds',
+            'updatedAt'
+          ]);
+
+        allow delete: if false;
+      }
+    }
+
+    // Sparks Catalog (Active items readable by all clients; full CRUD except delete for verified admins)
+    match /shopItems/{itemId} {
+      allow get: if isValidId(itemId) && (resource == null || existing().isActive == true || isAdmin());
+      allow list: if existing().isActive == true || isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(itemId)
+        && isValidShopItem(incoming(), itemId)
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(itemId)
+        && isValidShopItem(incoming(), itemId)
+        && incoming().id == existing().id
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name',
+          'category',
+          'priceCoins',
+          'proOnly',
+          'isActive',
+          'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // Live Game Mechanics Remote Config (Public single-doc read; Admin-only bounded write)
+    match /appConfig/{configId} {
+      allow get: if isValidId(configId) && configId == 'gameMechanics';
+      allow list: if false;
+
+      allow create: if isAdmin()
+        && isValidId(configId)
+        && configId == 'gameMechanics'
+        && isValidGameMechanicsConfig(incoming())
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(configId)
+        && configId == 'gameMechanics'
+        && isValidGameMechanicsConfig(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'dailyBreakGoal',
+          'hpGraceHours',
+          'hpDrainPerHour',
+          'hpOvernightDrainPerHour',
+          'hpFloor',
+          'hpHealPerRep',
+          'hpHealStageBonus',
+          'hpHealStandingBonus',
+          'xpMultiplier',
+          'sparksMultiplier',
+          'breathInhaleSec',
+          'breathExhaleSec',
+          'shrugHoldSec',
+          'jerkSensitivity',
+          'guardianDefaultSensitivitySec',
+          'updatedByEmail',
+          'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // Split-Collection Admin Role Registry (Owner Admin exclusively grants/revokes)
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isOwnerAdmin()
+        && isValidId(userId)
+        && isValidAdminRole(incoming(), userId)
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isOwnerAdmin() && isValidId(userId);
+    }
+
+    // Immutable Admin Audit Log (Append-only for verified admins)
+    match /adminAuditLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(logId)
+        && isValidAdminAuditLog(incoming())
+        && incoming().createdAt == request.time;
+
+      allow update, delete: if false;
+    }
+
+    // Online 2-Player Ping Pong Rooms (direct room-code lookup only, zero collection scraping)
+    match /gameRooms/{roomCode} {
+      allow get: if isVerifiedUser()
+        && isValidRoomCode(roomCode)
+        && (
+          resource == null
+          || existing().hostUid == request.auth.uid
+          || existing().guestUid == request.auth.uid
+          || (existing().guestUid == '' && existing().status == 'waiting')
+        );
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidRoomCode(roomCode)
+        && isValidGameRoom(incoming(), roomCode)
+        && incoming().hostUid == request.auth.uid
+        && incoming().guestUid == ''
+        && incoming().status == 'waiting'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidRoomCode(roomCode)
+        && isValidGameRoom(incoming(), roomCode)
+        && existing().status != 'closed'
+        && incoming().roomCode == existing().roomCode
+        && incoming().hostUid == existing().hostUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Host updates offer, ICE, throttled sync state, or room status
+          (
+            existing().hostUid == request.auth.uid
+            && incoming().guestUid == existing().guestUid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'offerSdp',
+              'hostIce',
+              'hostSync',
+              'status',
+              'updatedAt'
+            ])
+          )
+          ||
+          // Action 2: Verified Guest joins an open waiting room
+          (
+            existing().guestUid == ''
+            && existing().status == 'waiting'
+            && existing().hostUid != request.auth.uid
+            && incoming().guestUid == request.auth.uid
+            && incoming().status == 'active'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'guestUid',
+              'guestName',
+              'answerSdp',
+              'guestIce',
+              'status',
+              'updatedAt'
+            ])
+          )
+          ||
+          // Action 3: Joined Guest updates answer, ICE, throttled sync input, or closes room
+          (
+            existing().guestUid == request.auth.uid
+            && incoming().guestUid == existing().guestUid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'answerSdp',
+              'guestIce',
+              'guestSync',
+              'status',
+              'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidRoomCode(roomCode)
+        && existing().hostUid == request.auth.uid;
+    }
+
+    // Pro Pass Paid-Billing Waitlist Leads (PII isolated to owner + verified admins)
+    match /waitlistLeads/{leadId} {
+      allow get: if isValidId(leadId) && (isOwner(leadId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedUser()
+        && isOwner(leadId)
+        && isValidId(leadId)
+        && isValidWaitlistLead(incoming(), leadId)
+        && incoming().status == 'new'
+        && incoming().adminNote == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(leadId)
+        && isValidWaitlistLead(incoming(), leadId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().planInterest == existing().planInterest
+        && incoming().sourceSurface == existing().sourceSurface
+        && incoming().accountTierAtSignup == existing().accountTierAtSignup
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            // Action 1: Owner updates billing preference, desired features, or note
+            isOwner(leadId)
+            && incoming().status == existing().status
+            && incoming().adminNote == existing().adminNote
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName',
+              'billingPreference',
+              'featureInterests',
+              'note',
+              'updatedAt'
+            ])
+          )
+          ||
+          (
+            // Action 2: Verified Admin updates outreach status and internal note
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'adminNote',
+              'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(leadId);
+    }
+
+    // User Reviews & Feedback (PII isolated to authoring owner + verified admins)
+    match /userFeedback/{feedbackId} {
+      allow get: if isValidId(feedbackId)
+        && (
+          isAdmin()
+          || (isSignedIn() && existing().uid == request.auth.uid)
+        );
+
+      allow list: if isAdmin()
+        || (isSignedIn() && existing().uid == request.auth.uid);
+
+      allow create: if isVerifiedUser()
+        && isValidId(feedbackId)
+        && isValidUserFeedback(incoming(), feedbackId)
+        && incoming().uid == request.auth.uid
+        && incoming().status == 'new'
+        && incoming().adminReply == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(feedbackId)
+        && isValidUserFeedback(incoming(), feedbackId)
+        && incoming().id == existing().id
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().displayName == existing().displayName
+        && incoming().rating == existing().rating
+        && incoming().category == existing().category
+        && incoming().area == existing().area
+        && incoming().sourceSurface == existing().sourceSurface
+        && incoming().message == existing().message
+        && incoming().locale == existing().locale
+        && incoming().accountTier == existing().accountTier
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status',
+          'adminReply',
+          'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(feedbackId);
+    }
+  }
+}

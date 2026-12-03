@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <style>
+    .bg { fill: #FFFFFF; stroke: #059669; }
+    .wave { stroke: #059669; }
+    .spine { stroke: #1E3A40; }
+    .head { fill: #102026; }
+    .leaf { fill: #059669; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #16252B; stroke: #34D399; }
+      .wave { stroke: #34D399; }
+      .spine { stroke: #E2ECE8; }
+      .head { fill: #F1F5F3; }
+      .leaf { fill: #34D399; }
+    }
+  </style>
+  <rect class="bg" x="1.5" y="1.5" width="61" height="61" rx="16" stroke-opacity="0.55" stroke-width="2.5" />
+  <path class="wave" d="M12 41 C20 33, 27 33, 32 37 C37 33, 44 33, 52 41" fill="none" stroke-width="4.2" stroke-linecap="round" />
+  <line class="spine" x1="32" y1="17" x2="32" y2="48" stroke-opacity="0.78" stroke-width="2.6" stroke-linecap="round" />
+  <circle class="head" cx="32" cy="17" r="4.8" />
+  <path class="leaf" d="M32 28 C38 22, 46 22, 48 27 C43 31, 37 31, 32 28 Z" fill-opacity="0.95" />
+</svg>
