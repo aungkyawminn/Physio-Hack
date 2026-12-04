@@ -8,7 +8,7 @@ export default [
     ignores: ['dist/**/*', 'node_modules/**/*', '.playwright-cli/**/*', 'DRAFT_firestore.rules'],
   },
   {
-    files: ['src/**/*.js', 'vite.config.js'],
+    files: ['src/**/*.js', 'vite.config.js', 'server.js'],
     ...js.configs.recommended,
     languageOptions: {
       ecmaVersion: 2022,

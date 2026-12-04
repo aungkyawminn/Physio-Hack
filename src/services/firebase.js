@@ -38,6 +38,7 @@ import {
   sanitizeFeedbackStatus,
   FEEDBACK_ADMIN_REPLY_MAX,
 } from './feedback.js';
+import { resolveFirebaseRuntimeConfig } from './firebaseAuthConfig.js';
 
 export const OperationType = {
   CREATE: 'create',
@@ -48,38 +49,21 @@ export const OperationType = {
   WRITE: 'write',
 };
 
-function resolveFirebaseConfig() {
-  const env = import.meta.env || {};
-  const envConfigured = Boolean(env.VITE_FIREBASE_API_KEY && env.VITE_FIREBASE_PROJECT_ID);
-  if (envConfigured) {
-    return {
-      apiKey: env.VITE_FIREBASE_API_KEY,
-      authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || `${env.VITE_FIREBASE_PROJECT_ID}.firebaseapp.com`,
-      projectId: env.VITE_FIREBASE_PROJECT_ID,
-      storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || '',
-      messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID || '',
-      appId: env.VITE_FIREBASE_APP_ID || '',
-      firestoreDatabaseId: env.VITE_FIREBASE_DATABASE_ID || '(default)',
-      recaptchaSiteKey: env.VITE_FIREBASE_APPCHECK_KEY || '',
-      source: 'env',
-    };
-  }
-
-  if (appletConfig?.apiKey && appletConfig?.projectId && appletConfig.projectId !== 'remixed-project-id') {
-    return {
-      ...appletConfig,
-      recaptchaSiteKey: env.VITE_FIREBASE_APPCHECK_KEY || appletConfig.recaptchaSiteKey || '',
-      source: 'applet-config',
-    };
-  }
-
-  return null;
-}
-
-const resolvedConfig = resolveFirebaseConfig();
+const resolvedConfig = resolveFirebaseRuntimeConfig({
+  env: import.meta.env || {},
+  applet: appletConfig,
+});
 
 export const isFirebaseConfigured = Boolean(resolvedConfig);
 export const firebaseConfigSource = resolvedConfig?.source || 'unconfigured';
+export const firebaseAuthDiagnostics = Object.freeze({
+  projectId: resolvedConfig?.projectId || '',
+  authDomain: resolvedConfig?.authDomain || '',
+  defaultFirebaseAuthDomain: resolvedConfig?.defaultFirebaseAuthDomain || '',
+  isCustomAuthDomain: Boolean(resolvedConfig?.isCustomAuthDomain),
+  oAuthClientId: resolvedConfig?.oAuthClientId || '',
+  source: firebaseConfigSource,
+});
 export let isAppCheckActive = false;
 
 let app = null;

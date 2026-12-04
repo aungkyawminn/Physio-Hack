@@ -1,10 +1,11 @@
 /**
- * Physio Hack — Dynamic SEO, OpenGraph, Twitter Card & Canonical URL Manager
+ * Physio Hack — Dynamic SEO, OpenGraph, Twitter Card, Hreflang & Canonical URL Manager
  * Keeps document head metadata synchronized across landing views, sub-studios,
  * and EN/MY locale switches while preserving optimal search snippet lengths.
  */
 
 export const SITE_NAME = 'Physio Hack';
+export const CANONICAL_PRODUCTION_ORIGIN = 'https://physiohack.com';
 export const DEFAULT_OG_IMAGE_PATH = '/og-image.jpg';
 
 export const SEO_VIEW_METADATA = {
@@ -118,13 +119,40 @@ export const SEO_VIEW_METADATA = {
   },
 };
 
-export function resolveCanonicalUrl(locationLike) {
+function normalizeCanonicalPathname(rawPathname) {
+  const raw = typeof rawPathname === 'string' && rawPathname ? rawPathname : '/';
+  const prefixed = raw.startsWith('/') ? raw : `/${raw}`;
+  if (prefixed === '/') return '/';
+  return prefixed.replace(/\/+$/, '') || '/';
+}
+
+export function resolvePublicViewFromPathname(pathname = '/') {
+  const clean = normalizeCanonicalPathname(pathname).toLowerCase();
+  if (clean === '/privacy' || clean === '/privacy-policy') return 'privacy';
+  if (clean === '/terms' || clean === '/terms-of-service') return 'terms';
+  if (clean === '/disclaimer' || clean === '/wellness-disclaimer') return 'disclaimer';
+  if (clean === '/evidence' || clean === '/science' || clean === '/benefits-sources') return 'evidence';
+  return 'landing';
+}
+
+export function resolveCanonicalUrl(locationLike, locale = 'en') {
+  const querySuffix = locale === 'my' ? '?lang=my' : '';
   if (!locationLike || typeof locationLike.origin !== 'string' || !locationLike.origin) {
-    return '/';
+    return `/${querySuffix}`;
   }
   const origin = locationLike.origin.replace(/\/+$/, '');
-  const pathname = typeof locationLike.pathname === 'string' && locationLike.pathname ? locationLike.pathname : '/';
-  return `${origin}${pathname.startsWith('/') ? pathname : `/${pathname}`}`;
+  const pathname = normalizeCanonicalPathname(locationLike.pathname);
+  return `${origin}${pathname}${querySuffix}`;
+}
+
+export function resolveHreflangUrls(locationLike) {
+  const enUrl = resolveCanonicalUrl(locationLike, 'en');
+  const myUrl = resolveCanonicalUrl(locationLike, 'my');
+  return {
+    en: enUrl,
+    my: myUrl,
+    xDefault: enUrl,
+  };
 }
 
 export function resolveAbsoluteAssetUrl(locationLike, assetPath = DEFAULT_OG_IMAGE_PATH) {
@@ -162,7 +190,19 @@ function upsertCanonicalLink(doc, href) {
   link.setAttribute('href', href);
 }
 
-function syncStructuredDataUrls(doc, canonicalUrl, ogImageUrl) {
+function upsertHreflangLink(doc, hreflang, href) {
+  if (!doc || !doc.head) return;
+  let link = doc.head.querySelector(`link[rel="alternate"][hreflang="${hreflang}"]`);
+  if (!link) {
+    link = doc.createElement('link');
+    link.setAttribute('rel', 'alternate');
+    link.setAttribute('hreflang', hreflang);
+    doc.head.appendChild(link);
+  }
+  link.setAttribute('href', href);
+}
+
+function syncStructuredDataUrls(doc, canonicalUrl, rootSiteUrl, ogImageUrl) {
   if (!doc || !doc.head) return;
   const ldScript = doc.head.querySelector('script[type="application/ld+json"]');
   if (!ldScript || !ldScript.textContent) return;
@@ -170,9 +210,12 @@ function syncStructuredDataUrls(doc, canonicalUrl, ogImageUrl) {
     const data = JSON.parse(ldScript.textContent);
     const nodes = Array.isArray(data['@graph']) ? data['@graph'] : [data];
     for (const node of nodes) {
-      if (node && node['@type'] === 'WebApplication') {
+      if (!node || typeof node !== 'object') continue;
+      if (node['@type'] === 'WebApplication') {
         node.url = canonicalUrl;
         node.image = ogImageUrl;
+      } else if (node['@type'] === 'WebSite' || node['@type'] === 'Organization') {
+        node.url = rootSiteUrl;
       }
     }
     ldScript.textContent = JSON.stringify(data);
@@ -188,10 +231,15 @@ export function applySeoMetadata({
   loc = typeof window !== 'undefined' ? window.location : null,
 } = {}) {
   if (!doc) return null;
-  const { title, description } = getSeoForView(view, locale);
-  const canonicalUrl = resolveCanonicalUrl(loc);
-  const ogImageUrl = resolveAbsoluteAssetUrl(loc, DEFAULT_OG_IMAGE_PATH);
   const langCode = locale === 'my' ? 'my' : 'en';
+  const { title, description } = getSeoForView(view, langCode);
+  const canonicalUrl = resolveCanonicalUrl(loc, langCode);
+  const hreflangs = resolveHreflangUrls(loc);
+  const rootSiteUrl = resolveCanonicalUrl(
+    loc && loc.origin ? { origin: loc.origin, pathname: '/' } : null,
+    'en'
+  );
+  const ogImageUrl = resolveAbsoluteAssetUrl(loc, DEFAULT_OG_IMAGE_PATH);
 
   doc.title = title;
   if (doc.documentElement) {
@@ -199,17 +247,21 @@ export function applySeoMetadata({
   }
 
   upsertCanonicalLink(doc, canonicalUrl);
+  upsertHreflangLink(doc, 'en', hreflangs.en);
+  upsertHreflangLink(doc, 'my', hreflangs.my);
+  upsertHreflangLink(doc, 'x-default', hreflangs.xDefault);
   upsertMetaTag(doc, 'name', 'description', description);
   upsertMetaTag(doc, 'property', 'og:site_name', SITE_NAME);
   upsertMetaTag(doc, 'property', 'og:url', canonicalUrl);
   upsertMetaTag(doc, 'property', 'og:title', title);
   upsertMetaTag(doc, 'property', 'og:description', description);
   upsertMetaTag(doc, 'property', 'og:image', ogImageUrl);
-  upsertMetaTag(doc, 'property', 'og:locale', locale === 'my' ? 'my_MM' : 'en_US');
+  upsertMetaTag(doc, 'property', 'og:locale', langCode === 'my' ? 'my_MM' : 'en_US');
+  upsertMetaTag(doc, 'name', 'twitter:url', canonicalUrl);
   upsertMetaTag(doc, 'name', 'twitter:title', title);
   upsertMetaTag(doc, 'name', 'twitter:description', description);
   upsertMetaTag(doc, 'name', 'twitter:image', ogImageUrl);
-  syncStructuredDataUrls(doc, canonicalUrl, ogImageUrl);
+  syncStructuredDataUrls(doc, canonicalUrl, rootSiteUrl, ogImageUrl);
 
-  return { title, description, canonicalUrl, ogImageUrl, langCode };
+  return { title, description, canonicalUrl, hreflangs, ogImageUrl, langCode };
 }

@@ -906,6 +906,138 @@ function drawChapter6ProductValue(ctx, cx, cy, scale, localT, pal) {
   ctx.fillText('3 MIN / DAY  ·  100% PRIVATE  ·  CLINICALLY GROUNDED', cx, cy + 52 * scale);
 }
 
+function drawCalmPosterScene(ctx, width, height, scale, idlePulse, isBurmese, t, pal) {
+  const cx = width * 0.5;
+  const cy = height * 0.43;
+  const cycle = ((idlePulse || 0) % 6) / 6;
+  // Smooth slow lift (0..0.38) -> gentle hold (0.38..0.52) -> soothing release drop (0.52..1)
+  let liftOffset = 0;
+  if (cycle < 0.38) {
+    liftOffset = -14 * easeInOut(cycle / 0.38);
+  } else if (cycle < 0.52) {
+    liftOffset = -14;
+  } else {
+    liftOffset = -14 + 24 * easeInOut((cycle - 0.52) / 0.48);
+  }
+  const releasing = cycle >= 0.52;
+
+  // Soft concentric calm breath rings
+  for (let i = 0; i < 3; i += 1) {
+    const breathR = (54 + i * 24 + Math.sin((idlePulse || 0) * 1.1 + i * 0.7) * 4) * scale;
+    ctx.strokeStyle = i === 0 ? pal.accentSoft : pal.gridDot;
+    ctx.lineWidth = (i === 0 ? 2.2 : 1.2) * scale;
+    ctx.beginPath();
+    ctx.arc(cx, cy, breathR, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Subtle camera alignment corner brackets around figure
+  const bw = 156 * scale;
+  const bh = 108 * scale;
+  const bx = cx - bw * 0.5;
+  const by = cy - bh * 0.52;
+  const cLen = 13 * scale;
+  ctx.strokeStyle = releasing ? pal.accent : pal.teal;
+  ctx.lineWidth = 2 * scale;
+  ctx.lineCap = 'round';
+  const corners = [
+    [bx, by + cLen, bx, by, bx + cLen, by],
+    [bx + bw - cLen, by, bx + bw, by, bx + bw, by + cLen],
+    [bx, by + bh - cLen, bx, by + bh, bx + cLen, by + bh],
+    [bx + bw - cLen, by + bh, bx + bw, by + bh, bx + bw, by + bh - cLen],
+  ];
+  corners.forEach(([x1, y1, x2, y2, x3, y3]) => {
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.lineTo(x3, y3);
+    ctx.stroke();
+  });
+
+  // Calm upright head + releasing shoulders silhouette
+  const shoulderY = cy + (10 + liftOffset * 0.55) * scale;
+  ctx.fillStyle = pal.accentSoft;
+  ctx.beginPath();
+  ctx.ellipse(cx, shoulderY + 14 * scale, 52 * scale, 22 * scale, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = pal.strokeBody;
+  ctx.lineWidth = 3.4 * scale;
+  ctx.beginPath();
+  ctx.moveTo(cx - 50 * scale, cy + 44 * scale);
+  ctx.quadraticCurveTo(cx - 46 * scale, shoulderY, cx - 18 * scale, shoulderY - 2 * scale);
+  ctx.lineTo(cx + 18 * scale, shoulderY - 2 * scale);
+  ctx.quadraticCurveTo(cx + 46 * scale, shoulderY, cx + 50 * scale, cy + 44 * scale);
+  ctx.stroke();
+
+  // Gentle downward release arrows on both shoulders
+  const arrowAlpha = releasing ? 0.9 : 0.42;
+  ctx.save();
+  ctx.globalAlpha = arrowAlpha;
+  ctx.strokeStyle = pal.accent;
+  ctx.lineWidth = 2 * scale;
+  [-34, 34].forEach((dx) => {
+    const ax = cx + dx * scale;
+    const ay = shoulderY - 12 * scale;
+    ctx.beginPath();
+    ctx.moveTo(ax, ay - 7 * scale);
+    ctx.lineTo(ax, ay + 7 * scale);
+    ctx.moveTo(ax - 4 * scale, ay + 3 * scale);
+    ctx.lineTo(ax, ay + 7 * scale);
+    ctx.lineTo(ax + 4 * scale, ay + 3 * scale);
+    ctx.stroke();
+  });
+  ctx.restore();
+
+  // Head
+  ctx.fillStyle = pal.headFill;
+  ctx.beginPath();
+  ctx.arc(cx, cy - 22 * scale, 15.5 * scale, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = pal.accent;
+  ctx.lineWidth = 2.5 * scale;
+  ctx.stroke();
+
+  // Bottom clean 3-step visual cue bar (zero paragraph clutter)
+  const scrimTop = height * 0.68;
+  const scrim = ctx.createLinearGradient(0, scrimTop, 0, height);
+  scrim.addColorStop(0, pal.scrim0);
+  scrim.addColorStop(0.45, pal.scrim1);
+  scrim.addColorStop(1, pal.scrim2);
+  ctx.fillStyle = scrim;
+  ctx.fillRect(0, scrimTop, width, height - scrimTop);
+
+  const steps = [
+    t('explainer.posterStep1'),
+    t('explainer.posterStep2'),
+    t('explainer.posterStep3'),
+  ];
+  const padX = Math.round(18 * scale);
+  const gap = Math.round(8 * scale);
+  const pillH = Math.round((isBurmese ? 28 : 25) * scale);
+  const pillY = height - pillH - Math.round(13 * scale);
+  const pillW = (width - padX * 2 - gap * 2) / 3;
+  const fontSize = Math.max(10, Math.round((isBurmese ? 10.5 : 11) * scale));
+
+  ctx.font = `600 ${fontSize}px "Plus Jakarta Sans", "Noto Sans Myanmar", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  steps.forEach((label, idx) => {
+    const px = padX + idx * (pillW + gap);
+    drawRoundedRect(ctx, px, pillY, pillW, pillH, 7 * scale);
+    ctx.fillStyle = idx === 1 ? pal.cardActiveFill : pal.cardFill;
+    ctx.fill();
+    ctx.strokeStyle = idx === 1 ? pal.accent : pal.cardBorder;
+    ctx.lineWidth = 1.1 * scale;
+    ctx.stroke();
+
+    ctx.fillStyle = idx === 1 ? pal.accent : pal.ink;
+    const clipped = wrapTextLines(ctx, label, pillW - 10 * scale, 1)[0] || label;
+    ctx.fillText(clipped, px + pillW * 0.5, pillY + pillH * 0.5 + 0.5 * scale);
+  });
+}
+
 /**
  * Render one complete frame of the 30-second bilingual explainer film.
  */
@@ -914,7 +1046,7 @@ export function renderExplainerFrame(
   width,
   height,
   elapsedSec,
-  { locale, t, idlePulse = 0, colorMode = 'light' }
+  { locale, t, idlePulse = 0, colorMode = 'light', posterMode = false }
 ) {
   const frame = getExplainerFrameState(elapsedSec);
   const scale = Math.min(width / 560, height / 315);
@@ -946,7 +1078,7 @@ export function renderExplainerFrame(
       height * (0.16 + ((i * 29) % 40) / 100) +
       Math.sin((elapsedSec + idlePulse) * 0.9 + i) * 6 * scale;
     ctx.fillStyle =
-      frame.chapter.phase === 'problem' && i % 3 === 0
+      !posterMode && frame.chapter.phase === 'problem' && i % 3 === 0
         ? pal.moteWarm
         : i % 3 === 0
           ? pal.moteAccent
@@ -954,6 +1086,12 @@ export function renderExplainerFrame(
     ctx.beginPath();
     ctx.arc(mx, my, (2 + (i % 3)) * scale, 0, Math.PI * 2);
     ctx.fill();
+  }
+
+  // Pre-play calm visual poster mode: self-explanatory motion + 3-step cue without wall-of-text captions
+  if (posterMode) {
+    drawCalmPosterScene(ctx, width, height, scale, idlePulse, isBurmese, t, pal);
+    return;
   }
 
   // 2. Top 6-Segment Story Progress Rail

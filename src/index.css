@@ -215,6 +215,120 @@ body,
   animation: tour-hand-bloom-kf 3.8s ease-in-out infinite;
 }
 
+/* Living Sanctuary Backdrop — Zero-CPU Architectural Lighting & Measured Directional Veils */
+.sanctuary-bg-still {
+  transform: scale(1.01);
+}
+
+.sanctuary-sunbeam-aura {
+  opacity: 0.92;
+}
+
+/* Asymmetric horizontal reading veils: protect left typography (0–44%), soften center wall seam (~49%), reveal right window (64–100%) */
+.scrim-light-sunlit {
+  background: linear-gradient(
+    90deg,
+    rgba(244, 247, 245, 0.84) 0%,
+    rgba(244, 247, 245, 0.7) 36%,
+    rgba(244, 247, 245, 0.42) 50%,
+    rgba(244, 247, 245, 0.1) 66%,
+    rgba(244, 247, 245, 0.03) 100%
+  );
+}
+
+.scrim-light-over-dusk {
+  background: linear-gradient(
+    90deg,
+    rgba(243, 247, 246, 0.9) 0%,
+    rgba(243, 247, 246, 0.8) 36%,
+    rgba(243, 247, 246, 0.5) 52%,
+    rgba(243, 247, 246, 0.28) 76%,
+    rgba(243, 247, 246, 0.22) 100%
+  );
+}
+
+.scrim-dark-sanctuary {
+  background: linear-gradient(
+    90deg,
+    rgba(10, 18, 22, 0.78) 0%,
+    rgba(10, 18, 22, 0.62) 35%,
+    rgba(10, 18, 22, 0.34) 49%,
+    rgba(10, 18, 22, 0.1) 68%,
+    rgba(10, 18, 22, 0.06) 100%
+  );
+}
+
+/* Gentle top-bar & footer edge feathering (keeps middle 76% of the studio window completely clear) */
+.edge-light-sunlit {
+  background: linear-gradient(
+    180deg,
+    rgba(244, 247, 245, 0.85) 0%,
+    rgba(244, 247, 245, 0.28) 9%,
+    rgba(244, 247, 245, 0) 21%,
+    rgba(244, 247, 245, 0) 84%,
+    rgba(238, 244, 241, 0.78) 100%
+  );
+}
+
+.edge-light-over-dusk {
+  background: linear-gradient(
+    180deg,
+    rgba(243, 247, 246, 0.9) 0%,
+    rgba(243, 247, 246, 0.38) 11%,
+    rgba(243, 247, 246, 0.05) 24%,
+    rgba(243, 247, 246, 0.08) 82%,
+    rgba(238, 244, 242, 0.88) 100%
+  );
+}
+
+.edge-dark-sanctuary {
+  background: linear-gradient(
+    180deg,
+    rgba(9, 16, 20, 0.84) 0%,
+    rgba(9, 16, 20, 0.26) 10%,
+    rgba(9, 16, 20, 0) 22%,
+    rgba(9, 16, 20, 0) 84%,
+    rgba(9, 16, 20, 0.84) 100%
+  );
+}
+
+/* Subtle organic window sunbeam / lantern aura */
+.glow-nordic-light {
+  background:
+    radial-gradient(ellipse 50% 44% at 84% 16%, rgba(255, 241, 204, 0.36) 0%, rgba(255, 241, 204, 0) 70%),
+    radial-gradient(ellipse 38% 36% at 54% 84%, rgba(16, 185, 129, 0.08) 0%, rgba(16, 185, 129, 0) 72%);
+}
+
+.glow-nordic-dark {
+  background:
+    radial-gradient(ellipse 46% 40% at 82% 24%, rgba(245, 174, 82, 0.18) 0%, rgba(245, 174, 82, 0) 70%),
+    radial-gradient(ellipse 34% 32% at 58% 82%, rgba(251, 191, 36, 0.14) 0%, rgba(251, 191, 36, 0) 70%);
+}
+
+.glow-kyoto-light {
+  background:
+    radial-gradient(ellipse 48% 42% at 82% 30%, rgba(253, 224, 152, 0.28) 0%, rgba(253, 224, 152, 0) 70%),
+    radial-gradient(ellipse 42% 38% at 55% 78%, rgba(34, 197, 94, 0.12) 0%, rgba(34, 197, 94, 0) 72%);
+}
+
+.glow-kyoto-dark {
+  background:
+    radial-gradient(ellipse 44% 38% at 84% 36%, rgba(251, 191, 36, 0.2) 0%, rgba(251, 191, 36, 0) 68%),
+    radial-gradient(ellipse 40% 36% at 52% 76%, rgba(52, 211, 153, 0.12) 0%, rgba(52, 211, 153, 0) 72%);
+}
+
+.glow-fjord-light {
+  background:
+    radial-gradient(ellipse 52% 44% at 74% 22%, rgba(186, 230, 253, 0.32) 0%, rgba(186, 230, 253, 0) 70%),
+    radial-gradient(ellipse 36% 32% at 78% 82%, rgba(251, 191, 36, 0.16) 0%, rgba(251, 191, 36, 0) 70%);
+}
+
+.glow-fjord-dark {
+  background:
+    radial-gradient(ellipse 50% 42% at 68% 26%, rgba(56, 189, 248, 0.16) 0%, rgba(56, 189, 248, 0) 70%),
+    radial-gradient(ellipse 34% 30% at 79% 80%, rgba(251, 191, 36, 0.18) 0%, rgba(251, 191, 36, 0) 70%);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

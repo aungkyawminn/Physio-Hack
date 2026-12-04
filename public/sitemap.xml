@@ -1,22 +1,50 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset
+  xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+  xmlns:xhtml="http://www.w3.org/1999/xhtml"
+>
   <url>
-    <loc>/</loc>
+    <loc>https://physiohack.com/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://physiohack.com/" />
+    <xhtml:link rel="alternate" hreflang="my" href="https://physiohack.com/?lang=my" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://physiohack.com/" />
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>/privacy</loc>
+    <loc>https://physiohack.com/evidence</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://physiohack.com/evidence" />
+    <xhtml:link rel="alternate" hreflang="my" href="https://physiohack.com/evidence?lang=my" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://physiohack.com/evidence" />
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://physiohack.com/privacy</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://physiohack.com/privacy" />
+    <xhtml:link rel="alternate" hreflang="my" href="https://physiohack.com/privacy?lang=my" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://physiohack.com/privacy" />
+    <lastmod>2026-12-03</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
   <url>
-    <loc>/terms</loc>
+    <loc>https://physiohack.com/terms</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://physiohack.com/terms" />
+    <xhtml:link rel="alternate" hreflang="my" href="https://physiohack.com/terms?lang=my" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://physiohack.com/terms" />
+    <lastmod>2026-12-03</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
   <url>
-    <loc>/disclaimer</loc>
+    <loc>https://physiohack.com/disclaimer</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://physiohack.com/disclaimer" />
+    <xhtml:link rel="alternate" hreflang="my" href="https://physiohack.com/disclaimer?lang=my" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://physiohack.com/disclaimer" />
+    <lastmod>2026-12-03</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.4</priority>
   </url>

@@ -90,6 +90,7 @@ export const STIFFNESS_CHECKINS = [
   {
     id: 'shoulders',
     labelKey: 'checkin.shoulders.label',
+    moveShortKey: 'checkin.shoulders.moveShort',
     recommendationKey: 'checkin.shoulders.rec',
     initialStageId: 'shrug-drop',
     durationMin: 3,
@@ -97,6 +98,7 @@ export const STIFFNESS_CHECKINS = [
   {
     id: 'neck',
     labelKey: 'checkin.neck.label',
+    moveShortKey: 'checkin.neck.moveShort',
     recommendationKey: 'checkin.neck.rec',
     initialStageId: 'cervical-tuck',
     durationMin: 3,
@@ -104,6 +106,7 @@ export const STIFFNESS_CHECKINS = [
   {
     id: 'midback',
     labelKey: 'checkin.midback.label',
+    moveShortKey: 'checkin.midback.moveShort',
     recommendationKey: 'checkin.midback.rec',
     initialStageId: 'thoracic-rotation',
     durationMin: 3,
@@ -111,6 +114,7 @@ export const STIFFNESS_CHECKINS = [
   {
     id: 'stress',
     labelKey: 'checkin.stress.label',
+    moveShortKey: 'checkin.stress.moveShort',
     recommendationKey: 'checkin.stress.rec',
     initialStageId: 'vagal-breath',
     durationMin: 3,
@@ -118,6 +122,7 @@ export const STIFFNESS_CHECKINS = [
   {
     id: 'hands',
     labelKey: 'checkin.hands.label',
+    moveShortKey: 'checkin.hands.moveShort',
     recommendationKey: 'checkin.hands.rec',
     initialStageId: 'finger-bloom',
     protocolId: 'hand-finger-relief',
@@ -126,6 +131,7 @@ export const STIFFNESS_CHECKINS = [
   {
     id: 'eyes',
     labelKey: 'checkin.eyes.label',
+    moveShortKey: 'checkin.eyes.moveShort',
     recommendationKey: 'checkin.eyes.rec',
     initialStageId: 'eye-slow-blink',
     protocolId: 'digital-eye-reset',
@@ -280,6 +286,18 @@ export function formatExplainerTime(seconds) {
 
 export function getCheckInRecommendation(checkInId) {
   return STIFFNESS_CHECKINS.find((item) => item.id === checkInId) || null;
+}
+
+export function getMoveIndexForCheckIn(checkInId) {
+  const rec = getCheckInRecommendation(checkInId);
+  if (!rec) return 0;
+  const idx = LANDING_MECHANISMS.findIndex((m) => m.stageId === rec.initialStageId);
+  if (idx !== -1) return idx;
+  if (checkInId === 'eyes') {
+    const neckIdx = LANDING_MECHANISMS.findIndex((m) => m.stageId === 'cervical-tuck');
+    return neckIdx !== -1 ? neckIdx : 0;
+  }
+  return 0;
 }
 
 /**

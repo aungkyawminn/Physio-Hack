@@ -89,15 +89,20 @@ function syncPublicRouteBrowserUrl(targetPathOrNull, { push = true } = {}) {
     const currentPath = window.location.pathname.replace(/\/+$/, '').toLowerCase() || '/';
     const params = new URLSearchParams(window.location.search);
     const hasRouteQuery = params.has('legal') || params.has('view') || params.has('item');
+    const langSuffix =
+      (params.get('lang') || '').toLowerCase() === 'my' && localeStore.locale === 'my'
+        ? '?lang=my'
+        : '';
 
     if (targetPathOrNull) {
       if (currentPath === targetPathOrNull && !hasRouteQuery) {
         return;
       }
+      const nextUrl = `${targetPathOrNull}${langSuffix}`;
       if (push && typeof window.history.pushState === 'function') {
-        window.history.pushState({ publicRoute: targetPathOrNull }, '', targetPathOrNull);
+        window.history.pushState({ publicRoute: targetPathOrNull }, '', nextUrl);
       } else {
-        window.history.replaceState({ publicRoute: targetPathOrNull }, '', targetPathOrNull);
+        window.history.replaceState({ publicRoute: targetPathOrNull }, '', nextUrl);
       }
     } else if (
       currentPath === '/privacy' ||
@@ -111,10 +116,11 @@ function syncPublicRouteBrowserUrl(targetPathOrNull, { push = true } = {}) {
       currentPath === '/benefits-sources' ||
       hasRouteQuery
     ) {
+      const homeUrl = `/${langSuffix}`;
       if (push && typeof window.history.pushState === 'function') {
-        window.history.pushState({}, '', '/');
+        window.history.pushState({}, '', homeUrl);
       } else {
-        window.history.replaceState({}, '', '/');
+        window.history.replaceState({}, '', homeUrl);
       }
     }
   } catch {
@@ -533,6 +539,17 @@ function handleToggleInputMode() {
   }
 }
 
+const isLandingScreen = computed(
+  () =>
+    gameStore.screen === 'title' &&
+    !legalOpen.value &&
+    !evidencePageOpen.value &&
+    !gameRoomStore.isOpen &&
+    !guardianOpen.value &&
+    !analyticsOpen.value &&
+    !(adminStore.consoleOpen && adminStore.isAdmin)
+);
+
 const activeSeoView = computed(() => {
   if (legalOpen.value) return legalTab.value;
   if (evidencePageOpen.value) return 'evidence';
@@ -631,7 +648,10 @@ onMounted(() => {
 </script>
 
 <template>
-  <main class="relative w-full h-full overflow-hidden bg-[var(--df-bg)] text-[var(--df-text)]">
+  <component
+    :is="isLandingScreen ? 'div' : 'main'"
+    class="relative w-full h-full overflow-hidden bg-[var(--df-bg)] text-[var(--df-text)]"
+  >
     <!-- Full-Screen Verified Admin Console -->
     <AdminConsole v-if="adminStore.consoleOpen && adminStore.isAdmin" />
 
@@ -842,6 +862,6 @@ onMounted(() => {
 
     <!-- Persistent Corner Web Audio Soundtrack & Volume Control Widget -->
     <AudioControlWidget v-if="!legalOpen && !evidencePageOpen" />
-  </main>
+  </component>
 </template>
 

@@ -9,6 +9,7 @@ import {
   getExplainerFrameState,
   formatExplainerTime,
   getCheckInRecommendation,
+  getMoveIndexForCheckIn,
   getQuickResetState,
 } from './explainerTimeline.js';
 import { MESSAGES } from './i18n.js';
@@ -81,9 +82,16 @@ test('Stiffness check-in and 7 landing mechanisms resolve valid stages and bilin
   assert.equal(eyesRec.protocolId, 'digital-eye-reset');
   assert.equal(getCheckInRecommendation('unknown'), null);
 
+  assert.equal(LANDING_MECHANISMS[getMoveIndexForCheckIn('shoulders')].stageId, 'shrug-drop');
+  assert.equal(LANDING_MECHANISMS[getMoveIndexForCheckIn('neck')].stageId, 'cervical-tuck');
+  assert.equal(LANDING_MECHANISMS[getMoveIndexForCheckIn('hands')].stageId, 'finger-bloom');
+  assert.equal(getMoveIndexForCheckIn('unknown'), 0);
+
   STIFFNESS_CHECKINS.forEach((item) => {
     assert.ok(MESSAGES.en[item.labelKey], `Missing EN key: ${item.labelKey}`);
     assert.ok(MESSAGES.my[item.labelKey], `Missing MY key: ${item.labelKey}`);
+    assert.ok(MESSAGES.en[item.moveShortKey], `Missing EN key: ${item.moveShortKey}`);
+    assert.ok(MESSAGES.my[item.moveShortKey], `Missing MY key: ${item.moveShortKey}`);
     assert.ok(MESSAGES.en[item.recommendationKey], `Missing EN key: ${item.recommendationKey}`);
     assert.ok(MESSAGES.my[item.recommendationKey], `Missing MY key: ${item.recommendationKey}`);
   });

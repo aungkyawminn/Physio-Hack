@@ -3,6 +3,7 @@ import {
   isFirebaseConfigured,
   isAppCheckActive,
   firebaseConfigSource,
+  firebaseAuthDiagnostics,
   subscribeToAuth,
   signInWithGoogle,
   signOutUser,
@@ -14,6 +15,7 @@ import {
   fetchRecentSessions,
   testFirestoreConnection,
 } from '../services/firebase.js';
+import { formatFirebaseAuthDiagnosticError } from '../services/firebaseAuthConfig.js';
 import {
   calculateLevelFromXp,
   getReadinessStatus,
@@ -41,27 +43,12 @@ import {
 } from '../services/guestSnapshot.js';
 
 function formatFirebaseAuthError(err) {
-  const code = String(err?.code || '').toLowerCase();
-  const msg = String(err?.message || '');
-  if (code.includes('popup-closed-by-user') || msg.includes('popup-closed')) {
-    return 'Sign-in popup was closed before completing.';
-  }
-  if (code.includes('cancelled-popup-request')) {
-    return 'Another sign-in window is already open.';
-  }
-  if (code.includes('popup-blocked')) {
-    return 'Your browser blocked the Google sign-in popup. Please allow popups for this site and try again.';
-  }
-  if (code.includes('unauthorized-domain') || msg.includes('unauthorized-domain')) {
-    return 'Google Sign-In is not yet authorized for this domain. You can continue in Guest mode, or add this domain in Firebase Auth Authorized Domains.';
-  }
-  if (code.includes('network-request-failed')) {
-    return 'Network connection interrupted while signing in. Please check your internet connection and try again.';
-  }
-  if (code.includes('resource-exhausted') || msg.toLowerCase().includes('quota exceeded')) {
-    return 'Cloud sync quota was temporarily reached. Your session progress remains saved locally on this device.';
-  }
-  return msg || 'Unable to sign in with Google right now. Guest mode remains available.';
+  const hostname = typeof window !== 'undefined' && window.location ? window.location.hostname : '';
+  return formatFirebaseAuthDiagnosticError(err, {
+    hostname,
+    projectId: firebaseAuthDiagnostics.projectId,
+    authDomain: firebaseAuthDiagnostics.authDomain,
+  });
 }
 
 const LOCAL_STORAGE_KEY = 'physio_hack_guest_v1';

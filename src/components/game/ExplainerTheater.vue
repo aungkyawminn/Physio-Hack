@@ -14,7 +14,6 @@ import {
   Languages,
   CheckCircle2,
   ArrowRight,
-  Music,
   Mic,
   MicOff,
   Gamepad2,
@@ -32,6 +31,7 @@ import {
   getChapterAtTime,
   formatExplainerTime,
   getQuickResetState,
+  getMoveIndexForCheckIn,
 } from '../../services/explainerTimeline.js';
 import { renderExplainerFrame } from '../../services/explainerRenderer.js';
 import { pianoEngine } from '../../services/pianoEngine.js';
@@ -42,6 +42,14 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  selectedCheckInId: {
+    type: String,
+    default: 'shoulders',
+  },
+  gamesCount: {
+    type: Number,
+    default: 7,
+  },
 });
 
 const emit = defineEmits(['practice-stage', 'start-camera', 'open-game-room', 'cinema-change']);
@@ -50,7 +58,7 @@ const localeStore = useLocaleStore();
 const themeStore = useThemeStore();
 const audioStore = useAudioStore();
 
-// Active Sanctuary Theater tab: 'film' | 'reset' | 'moves'
+// Unified Sanctuary Stage tab: 'film' | 'reset' | 'moves' | 'games'
 const activeTab = ref('film');
 
 // 30s Explainer Film playback state
@@ -94,8 +102,15 @@ let resetRafId = null;
 let resetLastMs = 0;
 let resetExhaleChimed = false;
 
-// 7 Relief Moves interactive preview state
-const selectedMoveIndex = ref(0);
+// 7 Relief Moves interactive preview state (auto-synced when user taps a stiffness zone)
+const selectedMoveIndex = ref(getMoveIndexForCheckIn(props.selectedCheckInId));
+
+watch(
+  () => props.selectedCheckInId,
+  (nextCheckInId) => {
+    selectedMoveIndex.value = getMoveIndexForCheckIn(nextCheckInId);
+  }
+);
 
 let filmRafId = null;
 let filmLastMs = 0;
@@ -115,6 +130,13 @@ const isEnded = computed(() => !isPlaying.value && elapsedSec.value >= EXPLAINER
 
 const resetState = computed(() => getQuickResetState(resetElapsed.value));
 const activeMove = computed(() => LANDING_MECHANISMS[selectedMoveIndex.value] || LANDING_MECHANISMS[0]);
+
+const localizedGamesCount = computed(() => {
+  const raw = String(props.gamesCount ?? 7);
+  if (localeStore.locale !== 'my') return raw;
+  const myDigits = ['၀', '၁', '၂', '၃', '၄', '၅', '၆', '၇', '၈', '၉'];
+  return raw.replace(/\d/g, (d) => myDigits[Number(d)] ?? d);
+});
 
 function prefersReducedMotion() {
   if (typeof window === 'undefined' || !window.matchMedia) return false;
@@ -198,6 +220,7 @@ function drawToCanvas(canvasEl) {
     t: (key, params) => localeStore.t(key, params),
     idlePulse: isPlaying.value ? 0 : Math.max(0.8, idlePulseSec),
     colorMode: themeStore.mode,
+    posterMode: !isPlaying.value && !hasStartedOnce.value && !cinemaOpen.value,
   });
   ctx.restore();
 }
@@ -403,14 +426,6 @@ function toggleVoiceover() {
   }
 }
 
-function handleVolumeInput(event) {
-  const nextVol = Number(event.target.value);
-  pianoVolume.value = nextVol;
-  pianoMuted.value = nextVol <= 0.01;
-  pianoEngine.setVolume(nextVol);
-  pianoEngine.setMuted(pianoMuted.value);
-}
-
 function openCinema() {
   cinemaOpen.value = true;
   emit('cinema-change', true);
@@ -606,7 +621,7 @@ onUnmounted(() => {
   document.removeEventListener('visibilitychange', handleVisibilityChange);
 });
 
-defineExpose({
+  defineExpose({
   pauseAll() {
     stopIdleLoop();
     pauseFilm();
@@ -616,20 +631,23 @@ defineExpose({
     switchTab('film');
     nextTick(() => playFilm());
   },
+  openGamesTab() {
+    switchTab('games');
+  },
 });
 </script>
 
 <template>
   <div
-    class="w-full rounded-2xl bg-[var(--df-surface)]/95 dark:bg-[#111D23]/94 border border-[var(--df-border)] shadow-sm overflow-hidden flex flex-col"
+    class="w-full rounded-2xl bg-[var(--df-surface)]/92 dark:bg-[#101C22]/90 border border-white/65 dark:border-white/12 shadow-[0_18px_48px_-16px_rgba(16,32,38,0.18)] dark:shadow-[0_22px_56px_-16px_rgba(0,0,0,0.58)] overflow-hidden flex flex-col"
     data-testid="sanctuary-theater"
   >
-    <!-- Top Segmented Mode Bar (3 Interactive Landing Experiences) -->
-    <div class="px-3.5 py-2.5 border-b border-[var(--df-border)] flex flex-wrap items-center justify-between gap-2 bg-[var(--df-surface-soft)]/80 dark:bg-[#0E181D]/80">
+    <!-- Single Unified Top Mode Bar (2x2 on Narrow Mobile, 1-Row on Desktop) -->
+    <div class="px-3 py-2.5 border-b border-[var(--df-border)] flex items-center justify-between gap-2 bg-[var(--df-surface-soft)]/78 dark:bg-[#0D171C]/80">
       <div
         role="tablist"
         :aria-label="localeStore.t('theater.tabsAria')"
-        class="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--df-bg)] dark:bg-[#0B1317] border border-[var(--df-border)]"
+        class="grid grid-cols-2 sm:inline-flex items-center gap-1 sm:gap-0.5 p-0.5 rounded-lg bg-[var(--df-bg)] dark:bg-[#0B1317] border border-[var(--df-border)] w-full sm:w-auto"
       >
         <button
           type="button"
@@ -637,14 +655,14 @@ defineExpose({
           data-testid="theater-tab-film"
           :aria-selected="activeTab === 'film'"
           :class="[
-            'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--df-accent)]',
+            'inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--df-accent)]',
             activeTab === 'film'
-              ? 'bg-[var(--df-surface)] dark:bg-[#1D2F37] text-[var(--df-text)] shadow-xs'
+              ? 'bg-[var(--df-surface)] dark:bg-[#1D2F37] text-[var(--df-text)] font-semibold shadow-xs'
               : 'text-[var(--df-text-muted)] hover:text-[var(--df-text)]',
           ]"
           @click="switchTab('film')"
         >
-          <Film class="w-3.5 h-3.5 text-[var(--df-accent)]" />
+          <Film class="w-3.5 h-3.5 text-[var(--df-accent)] shrink-0" />
           <span>{{ localeStore.t('theater.tabFilm') }}</span>
         </button>
 
@@ -654,14 +672,14 @@ defineExpose({
           data-testid="theater-tab-reset"
           :aria-selected="activeTab === 'reset'"
           :class="[
-            'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--df-accent)]',
+            'inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--df-accent)]',
             activeTab === 'reset'
-              ? 'bg-[var(--df-surface)] dark:bg-[#1D2F37] text-[var(--df-text)] shadow-xs'
+              ? 'bg-[var(--df-surface)] dark:bg-[#1D2F37] text-[var(--df-text)] font-semibold shadow-xs'
               : 'text-[var(--df-text-muted)] hover:text-[var(--df-text)]',
           ]"
           @click="switchTab('reset')"
         >
-          <Wind class="w-3.5 h-3.5 text-[var(--df-accent)]" />
+          <Wind class="w-3.5 h-3.5 text-[var(--df-accent)] shrink-0" />
           <span>{{ localeStore.t('theater.tabReset') }}</span>
         </button>
 
@@ -671,26 +689,37 @@ defineExpose({
           data-testid="theater-tab-moves"
           :aria-selected="activeTab === 'moves'"
           :class="[
-            'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--df-accent)]',
+            'inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--df-accent)]',
             activeTab === 'moves'
-              ? 'bg-[var(--df-surface)] dark:bg-[#1D2F37] text-[var(--df-text)] shadow-xs'
+              ? 'bg-[var(--df-surface)] dark:bg-[#1D2F37] text-[var(--df-text)] font-semibold shadow-xs'
               : 'text-[var(--df-text-muted)] hover:text-[var(--df-text)]',
           ]"
           @click="switchTab('moves')"
         >
-          <Layers class="w-3.5 h-3.5 text-[var(--df-accent)]" />
+          <Layers class="w-3.5 h-3.5 text-[var(--df-accent)] shrink-0" />
           <span>{{ localeStore.t('theater.tabMoves') }}</span>
         </button>
-      </div>
 
-      <!-- Quiet unboxed soundtrack metadata -->
-      <div class="hidden sm:flex items-center gap-1.5 text-[11px] text-[var(--df-text-muted)] tabular-nums">
-        <Music class="w-3.5 h-3.5 text-[var(--df-accent)]" />
-        <span>{{ localeStore.t('theater.pianoBadge') }}</span>
+        <button
+          type="button"
+          role="tab"
+          data-testid="landing-tab-games"
+          :aria-selected="activeTab === 'games'"
+          :class="[
+            'inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--df-accent)]',
+            activeTab === 'games'
+              ? 'bg-[var(--df-surface)] dark:bg-[#1D2F37] text-[var(--df-text)] font-semibold shadow-xs'
+              : 'text-[var(--df-text-muted)] hover:text-[var(--df-text)]',
+          ]"
+          @click="switchTab('games')"
+        >
+          <Gamepad2 class="w-3.5 h-3.5 text-[var(--df-accent)] shrink-0" />
+          <span>{{ localeStore.t('theater.tabGames', { count: localizedGamesCount }) }}</span>
+        </button>
       </div>
     </div>
 
-    <!-- TAB 1: 30-Second Bilingual Explainer Story Film -->
+    <!-- TAB 1: 30-Second Bilingual Explainer Story Film (Progressive Disclosure) -->
     <div v-if="activeTab === 'film'" class="p-3.5 flex flex-col gap-2.5">
       <!-- 16:9 Interactive Video Stage -->
       <div
@@ -766,133 +795,144 @@ defineExpose({
         </div>
       </div>
 
-      <!-- Timeline Scrubber + 6 Clickable 5-Second Story Chapters -->
-      <div class="space-y-1.5">
-        <div class="flex items-center gap-2.5">
-          <input
-            type="range"
-            min="0"
-            :max="EXPLAINER_DURATION_SEC"
-            step="0.2"
-            :value="elapsedSec"
-            :aria-label="localeStore.t('explainer.scrubAria')"
-            class="flex-1 h-1.5 rounded-full accent-[var(--df-accent)] bg-slate-300 dark:bg-[#21333B] cursor-pointer"
-            @input="handleScrubInput"
-          />
-          <span class="text-xs font-mono-tabular text-[var(--df-text-secondary)] shrink-0">
-            {{ formattedCurrent }} / {{ formattedTotal }}
-          </span>
-        </div>
-
-        <!-- 6 Chapter Quick-Jump Buttons -->
-        <div class="grid grid-cols-3 sm:grid-cols-6 gap-1">
-          <button
-            v-for="ch in EXPLAINER_CHAPTERS"
-            :key="ch.id"
-            type="button"
-            :data-testid="`explainer-chapter-${ch.index + 1}`"
-            :aria-current="currentChapter.id === ch.id ? 'step' : undefined"
-            :class="[
-              'px-1 py-1.5 rounded-lg text-[11px] font-medium truncate text-center transition-colors cursor-pointer border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--df-accent)]',
-              currentChapter.id === ch.id
-                ? 'bg-emerald-50 dark:bg-[#1D3038] text-emerald-950 dark:text-[#F1F5F3] border-[var(--df-accent)]/70 font-semibold'
-                : 'bg-[var(--df-surface-soft)]/75 dark:bg-[#0F1B20]/70 text-[var(--df-text-muted)] border-transparent hover:text-[var(--df-text)] hover:bg-[var(--df-surface-elevated)] dark:hover:bg-[#17262D]',
-            ]"
-            @click="jumpToChapter(ch)"
-          >
-            {{ ch.index + 1 }}. {{ localeStore.t(ch.shortKey) }}
-          </button>
-        </div>
-      </div>
-
-      <!-- Transport Bar: Play/Pause, Restart, Music, Optional Voiceover, Full View -->
-      <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[var(--df-border)]">
-        <div class="flex items-center gap-1.5">
-          <Button
-            :variant="isPlaying ? 'secondary' : 'primary'"
-            size="sm"
-            data-testid="explainer-toggle-play-btn"
-            @click="togglePlayFilm"
-          >
-            <Pause v-if="isPlaying" class="w-3.5 h-3.5" />
-            <Play v-else class="w-3.5 h-3.5 fill-current" />
-            <span>{{ isPlaying ? localeStore.t('explainer.pause') : localeStore.t('explainer.play') }}</span>
-          </Button>
-          <button
-            type="button"
-            :aria-label="localeStore.t('explainer.restart')"
-            :title="localeStore.t('explainer.restart')"
-            class="h-8 w-8 rounded-lg inline-flex items-center justify-center text-[var(--df-text-muted)] hover:text-[var(--df-text)] hover:bg-[var(--df-surface-soft)] dark:hover:bg-[#1C2C34] transition-colors cursor-pointer"
-            @click="restartFilm"
-          >
-            <RotateCcw class="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        <div class="flex items-center gap-1.5">
-          <button
-            type="button"
-            :aria-label="pianoMuted ? localeStore.t('explainer.unmutePiano') : localeStore.t('explainer.mutePiano')"
-            class="h-8 px-2 rounded-lg inline-flex items-center gap-1 text-xs text-[var(--df-text-secondary)] hover:text-[var(--df-text)] hover:bg-[var(--df-surface-soft)] dark:hover:bg-[#1C2C34] transition-colors cursor-pointer whitespace-nowrap"
-            @click="togglePianoMute"
-          >
-            <VolumeX v-if="pianoMuted" class="w-3.5 h-3.5 text-rose-600 dark:text-rose-300" />
-            <Volume2 v-else class="w-3.5 h-3.5 text-[var(--df-accent)]" />
-            <span class="hidden sm:inline">{{ localeStore.t('explainer.pianoLabel') }}</span>
-          </button>
-
-          <input
-            type="range"
-            min="0"
-            max="1"
-            step="0.05"
-            :value="pianoMuted ? 0 : pianoVolume"
-            :aria-label="localeStore.t('explainer.volumeAria')"
-            class="w-14 sm:w-16 h-1.5 rounded-full accent-[var(--df-accent)] bg-slate-300 dark:bg-[#21333B] cursor-pointer"
-            @input="handleVolumeInput"
-          />
-
-          <button
-            v-if="speechSupported"
-            type="button"
-            data-testid="explainer-voice-toggle"
-            :aria-pressed="voiceEnabled"
-            :aria-label="voiceEnabled ? localeStore.t('explainer.disableVoice') : localeStore.t('explainer.enableVoice')"
-            :title="voiceEnabled ? localeStore.t('explainer.disableVoice') : localeStore.t('explainer.enableVoice')"
-            :class="[
-              'h-8 px-2 rounded-lg inline-flex items-center gap-1 text-xs transition-colors cursor-pointer whitespace-nowrap',
-              voiceEnabled
-                ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 font-medium'
-                : 'text-[var(--df-text-secondary)] hover:text-[var(--df-text)] hover:bg-[var(--df-surface-soft)] dark:hover:bg-[#1C2C34]',
-            ]"
-            @click="toggleVoiceover"
-          >
-            <Mic v-if="voiceEnabled" class="w-3.5 h-3.5 text-[var(--df-accent)]" />
-            <MicOff v-else class="w-3.5 h-3.5" />
-            <span class="hidden sm:inline">{{ localeStore.t('explainer.voiceLabel') }}</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="explainer-cinema-btn"
-            :aria-label="localeStore.t('explainer.expandCinema')"
-            class="h-8 px-2 rounded-lg inline-flex items-center gap-1 text-xs text-[var(--df-text-secondary)] hover:text-[var(--df-text)] hover:bg-[var(--df-surface-soft)] dark:hover:bg-[#1C2C34] transition-colors cursor-pointer whitespace-nowrap"
-            @click="openCinema"
-          >
-            <Maximize2 class="w-3.5 h-3.5" />
-            <span class="hidden sm:inline">{{ localeStore.t('explainer.cinema') }}</span>
-          </button>
-        </div>
-      </div>
-
-      <p
-        v-if="showMissingBurmeseVoiceNotice"
-        data-testid="explainer-voice-notice"
-        role="status"
-        class="text-[11px] leading-relaxed text-amber-800 dark:text-amber-200 bg-amber-50/80 dark:bg-amber-950/35 border border-amber-500/30 rounded-lg px-2.5 py-1.5"
+      <!-- Pre-Play Calm One-Liner (Hides Scrubber, 6 Chapter Pills & Audio Toolbar Until Started) -->
+      <div
+        v-if="!isPlaying && !hasStartedOnce"
+        class="flex items-center justify-between gap-3 px-0.5 pt-0.5 text-xs text-[var(--df-text-muted)]"
       >
-        {{ localeStore.t('explainer.burmeseVoiceMissing') }}
-      </p>
+        <p class="leading-snug min-w-0 flex-1">
+          {{ localeStore.t('explainer.posterHint') }}
+        </p>
+        <button
+          type="button"
+          data-testid="explainer-cinema-btn"
+          :aria-label="localeStore.t('explainer.expandCinema')"
+          class="h-7.5 px-2 rounded-lg inline-flex items-center gap-1 text-xs text-[var(--df-text-secondary)] hover:text-[var(--df-text)] hover:bg-[var(--df-surface-soft)] dark:hover:bg-[#1C2C34] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          @click="openCinema"
+        >
+          <Maximize2 class="w-3.5 h-3.5" />
+          <span class="hidden sm:inline">{{ localeStore.t('explainer.cinema') }}</span>
+        </button>
+      </div>
+
+      <!-- Active Playback Controls (Revealed Smoothly Once User Plays) -->
+      <template v-else>
+        <!-- Timeline Scrubber + 6 Clickable 5-Second Story Chapters -->
+        <div class="space-y-1.5">
+          <div class="flex items-center gap-2.5">
+            <input
+              type="range"
+              min="0"
+              :max="EXPLAINER_DURATION_SEC"
+              step="0.2"
+              :value="elapsedSec"
+              :aria-label="localeStore.t('explainer.scrubAria')"
+              class="flex-1 h-1.5 rounded-full accent-[var(--df-accent)] bg-slate-300 dark:bg-[#21333B] cursor-pointer"
+              @input="handleScrubInput"
+            />
+            <span class="text-xs font-mono-tabular text-[var(--df-text-secondary)] shrink-0">
+              {{ formattedCurrent }} / {{ formattedTotal }}
+            </span>
+          </div>
+
+          <div class="grid grid-cols-3 sm:grid-cols-6 gap-1">
+            <button
+              v-for="ch in EXPLAINER_CHAPTERS"
+              :key="ch.id"
+              type="button"
+              :data-testid="`explainer-chapter-${ch.index + 1}`"
+              :aria-current="currentChapter.id === ch.id ? 'step' : undefined"
+              :class="[
+                'px-1 py-1.5 rounded-lg text-[11px] font-medium truncate text-center transition-colors cursor-pointer border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--df-accent)]',
+                currentChapter.id === ch.id
+                  ? 'bg-emerald-50 dark:bg-[#1D3038] text-emerald-950 dark:text-[#F1F5F3] border-[var(--df-accent)]/70 font-semibold'
+                  : 'bg-[var(--df-surface-soft)]/75 dark:bg-[#0F1B20]/70 text-[var(--df-text-muted)] border-transparent hover:text-[var(--df-text)] hover:bg-[var(--df-surface-elevated)] dark:hover:bg-[#17262D]',
+              ]"
+              @click="jumpToChapter(ch)"
+            >
+              {{ ch.index + 1 }}. {{ localeStore.t(ch.shortKey) }}
+            </button>
+          </div>
+        </div>
+
+        <!-- Clean Transport Bar (No Duplicate Volume Slider) -->
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[var(--df-border)]">
+          <div class="flex items-center gap-1.5">
+            <Button
+              :variant="isPlaying ? 'secondary' : 'primary'"
+              size="sm"
+              data-testid="explainer-toggle-play-btn"
+              @click="togglePlayFilm"
+            >
+              <Pause v-if="isPlaying" class="w-3.5 h-3.5" />
+              <Play v-else class="w-3.5 h-3.5 fill-current" />
+              <span>{{ isPlaying ? localeStore.t('explainer.pause') : localeStore.t('explainer.play') }}</span>
+            </Button>
+            <button
+              type="button"
+              :aria-label="localeStore.t('explainer.restart')"
+              :title="localeStore.t('explainer.restart')"
+              class="h-8 w-8 rounded-lg inline-flex items-center justify-center text-[var(--df-text-muted)] hover:text-[var(--df-text)] hover:bg-[var(--df-surface-soft)] dark:hover:bg-[#1C2C34] transition-colors cursor-pointer"
+              @click="restartFilm"
+            >
+              <RotateCcw class="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div class="flex items-center gap-1">
+            <button
+              type="button"
+              :aria-label="pianoMuted ? localeStore.t('explainer.unmutePiano') : localeStore.t('explainer.mutePiano')"
+              class="h-8 px-2 rounded-lg inline-flex items-center gap-1 text-xs text-[var(--df-text-secondary)] hover:text-[var(--df-text)] hover:bg-[var(--df-surface-soft)] dark:hover:bg-[#1C2C34] transition-colors cursor-pointer whitespace-nowrap"
+              @click="togglePianoMute"
+            >
+              <VolumeX v-if="pianoMuted" class="w-3.5 h-3.5 text-rose-600 dark:text-rose-300" />
+              <Volume2 v-else class="w-3.5 h-3.5 text-[var(--df-accent)]" />
+              <span class="hidden sm:inline">{{ localeStore.t('explainer.pianoLabel') }}</span>
+            </button>
+
+            <button
+              v-if="speechSupported"
+              type="button"
+              data-testid="explainer-voice-toggle"
+              :aria-pressed="voiceEnabled"
+              :aria-label="voiceEnabled ? localeStore.t('explainer.disableVoice') : localeStore.t('explainer.enableVoice')"
+              :title="voiceEnabled ? localeStore.t('explainer.disableVoice') : localeStore.t('explainer.enableVoice')"
+              :class="[
+                'h-8 px-2 rounded-lg inline-flex items-center gap-1 text-xs transition-colors cursor-pointer whitespace-nowrap',
+                voiceEnabled
+                  ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 font-medium'
+                  : 'text-[var(--df-text-secondary)] hover:text-[var(--df-text)] hover:bg-[var(--df-surface-soft)] dark:hover:bg-[#1C2C34]',
+              ]"
+              @click="toggleVoiceover"
+            >
+              <Mic v-if="voiceEnabled" class="w-3.5 h-3.5 text-[var(--df-accent)]" />
+              <MicOff v-else class="w-3.5 h-3.5" />
+              <span class="hidden sm:inline">{{ localeStore.t('explainer.voiceLabel') }}</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="explainer-cinema-btn"
+              :aria-label="localeStore.t('explainer.expandCinema')"
+              class="h-8 px-2 rounded-lg inline-flex items-center gap-1 text-xs text-[var(--df-text-secondary)] hover:text-[var(--df-text)] hover:bg-[var(--df-surface-soft)] dark:hover:bg-[#1C2C34] transition-colors cursor-pointer whitespace-nowrap"
+              @click="openCinema"
+            >
+              <Maximize2 class="w-3.5 h-3.5" />
+              <span class="hidden sm:inline">{{ localeStore.t('explainer.cinema') }}</span>
+            </button>
+          </div>
+        </div>
+
+        <p
+          v-if="showMissingBurmeseVoiceNotice"
+          data-testid="explainer-voice-notice"
+          role="status"
+          class="text-[11px] leading-relaxed text-amber-800 dark:text-amber-200 bg-amber-50/80 dark:bg-amber-950/35 border border-amber-500/30 rounded-lg px-2.5 py-1.5"
+        >
+          {{ localeStore.t('explainer.burmeseVoiceMissing') }}
+        </p>
+      </template>
     </div>
 
     <!-- TAB 2: Live 10-Second Guided Breath & Shoulder-Drop Mini-Widget -->
@@ -1002,7 +1042,7 @@ defineExpose({
     </div>
 
     <!-- TAB 3: Interactive 7-Mechanism Visual Preview Switcher -->
-    <div v-else class="p-4 flex flex-col gap-3">
+    <div v-else-if="activeTab === 'moves'" class="p-4 flex flex-col gap-3">
       <!-- 1–7 Segmented Exercise Switcher -->
       <div class="grid grid-cols-3 sm:grid-cols-7 gap-1.5" role="tablist" :aria-label="localeStore.t('theater.tabMoves')">
         <button
@@ -1029,7 +1069,7 @@ defineExpose({
           <TourVisualStage :visual-id="activeMove.visualId" />
         </div>
 
-        <div class="sm:col-span-7 flex flex-col gap-2.5">
+        <div class="sm:col-span-7 flex flex-col gap-2">
           <div>
             <div class="text-[11px] font-medium text-[var(--df-accent)] mb-0.5">
               {{ localeStore.t('mech.counter', { current: activeMove.number, total: LANDING_MECHANISMS.length }) }}
@@ -1040,18 +1080,8 @@ defineExpose({
           </div>
 
           <p class="text-xs text-[var(--df-text-secondary)] leading-relaxed">
-            <strong class="text-[var(--df-accent)] font-medium">{{ localeStore.t('tour.benefitLabel') }}:</strong>
-            {{ localeStore.t(activeMove.benefitKey) }}
-          </p>
-
-          <p class="text-xs text-[var(--df-text-muted)] leading-relaxed">
-            <strong class="text-[var(--df-text)] font-medium">{{ localeStore.t('tour.howLabel') }}:</strong>
             {{ localeStore.t(activeMove.howKey) }}
           </p>
-
-          <div class="text-[11px] text-[var(--df-text-muted)]">
-            {{ localeStore.t(activeMove.controlKey) }}
-          </div>
 
           <div class="pt-1">
             <Button variant="primary" size="sm" @click="handlePracticeMove">
@@ -1061,6 +1091,11 @@ defineExpose({
           </div>
         </div>
       </div>
+    </div>
+
+    <!-- TAB 4: Unified Motion Games Hub Slot -->
+    <div v-else data-testid="landing-gameroom-spotlight" class="flex flex-col">
+      <slot name="games" />
     </div>
 
     <!-- Synchronized Wide Cinema Modal -->

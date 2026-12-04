@@ -1,4 +1,5 @@
 User-agent: *
 Allow: /
+Disallow: /__/
 
-Sitemap: /sitemap.xml
+Sitemap: https://physiohack.com/sitemap.xml
