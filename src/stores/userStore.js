@@ -16,6 +16,7 @@ import {
   testFirestoreConnection,
 } from '../services/firebase.js';
 import { formatFirebaseAuthDiagnosticError } from '../services/firebaseAuthConfig.js';
+import { syncAnalyticsUser, trackAuthEvent } from '../services/analytics.js';
 import {
   calculateLevelFromXp,
   getReadinessStatus,
@@ -314,6 +315,10 @@ export const useUserStore = defineStore('user', {
           } catch (err) {
             console.warn(err);
           }
+          syncAnalyticsUser(firebaseUser.uid, {
+            hasPro: this.hasProAccess,
+            themeId: this.entitlements?.equippedThemeId,
+          });
         } else {
           this.isAuthenticated = false;
           this.uid = null;
@@ -331,6 +336,10 @@ export const useUserStore = defineStore('user', {
           if (gameStore.screen === 'gameover') {
             gameStore.returnToTitle();
           }
+          syncAnalyticsUser(null, {
+            hasPro: false,
+            themeId: this.entitlements?.equippedThemeId,
+          });
         }
         this.authReady = true;
       });
@@ -340,6 +349,9 @@ export const useUserStore = defineStore('user', {
       this.authError = '';
       try {
         const user = await signInWithGoogle();
+        if (user) {
+          trackAuthEvent('login');
+        }
         return user || null;
       } catch (err) {
         this.authError = formatFirebaseAuthError(err);
@@ -363,6 +375,7 @@ export const useUserStore = defineStore('user', {
     async logout() {
       try {
         await signOutUser();
+        trackAuthEvent('logout');
         this.isAuthenticated = false;
         this.uid = null;
         this.syncError = '';

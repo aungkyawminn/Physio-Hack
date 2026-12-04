@@ -45,6 +45,12 @@ import {
 } from './services/clinicalEvidence.js';
 import { applySeoMetadata } from './services/seoManager.js';
 import { parseLegalTabFromLocation, sanitizeLegalTab } from './services/legalContent.js';
+import {
+  initAnalytics,
+  trackScreenView,
+  trackSessionStart,
+  trackSessionComplete,
+} from './services/analytics.js';
 
 const gameStore = useGameStore();
 const gameRoomStore = useGameRoomStore();
@@ -518,17 +524,26 @@ function startSession(preferSimulated = false, launchPayload = null, { skipAlign
           ? 'digital-eye-reset'
           : null;
 
+  const effectiveDurationMin = userStore.sessionDurationMin || 3;
   gameStore.startCalibration({
     preferSimulated,
-    durationMin: userStore.sessionDurationMin || 3,
+    durationMin: effectiveDurationMin,
     initialStageId,
     protocolId,
     startingHp: userStore.currentHeroHp,
+  });
+
+  trackSessionStart({
+    protocolId: protocolId || userStore.entitlements.equippedProtocolId || 'daily-desk-relief',
+    stageId: initialStageId,
+    inputMode: preferSimulated ? 'simulated' : 'camera',
+    durationMin: effectiveDurationMin,
   });
 }
 
 function handleSessionFinished(summary) {
   userStore.recordCompletedSession(summary);
+  trackSessionComplete(summary);
 }
 
 function handleToggleInputMode() {
@@ -564,6 +579,7 @@ watch(
   [activeSeoView, () => localeStore.locale],
   ([view, locale]) => {
     applySeoMetadata({ view, locale });
+    trackScreenView({ view, locale });
   },
   { immediate: true }
 );
@@ -572,6 +588,7 @@ onMounted(() => {
   themeStore.initTheme();
   localeStore.initLocale();
   audioStore.initAudio();
+  initAnalytics();
   userStore.initAuth();
   guardianStore.initEyeGuard();
   configStore.loadLiveConfig().then(() => {

@@ -11,6 +11,7 @@ import {
   getCheckInRecommendation,
   getMoveIndexForCheckIn,
   getQuickResetState,
+  wrapExplainerLoopTime,
 } from './explainerTimeline.js';
 import { MESSAGES } from './i18n.js';
 import { getVoicePaceForLocale, pickBestVoiceForLocale } from './explainerVoice.js';
@@ -66,6 +67,10 @@ test('getExplainerFrameState clamps timestamps and derives smooth tension reduct
   assert.equal(getChapterAtTime(16).id, 'product-gameroom');
   assert.equal(formatExplainerTime(7), '0:07');
   assert.equal(formatExplainerTime(30), '0:30');
+  assert.equal(wrapExplainerLoopTime(0), 0);
+  assert.equal(wrapExplainerLoopTime(30), 0);
+  assert.ok(Math.abs(wrapExplainerLoopTime(31.5) - 1.5) < 1e-6);
+  assert.equal(wrapExplainerLoopTime(-4), 0);
 });
 
 test('Stiffness check-in and 7 landing mechanisms resolve valid stages and bilingual keys', () => {

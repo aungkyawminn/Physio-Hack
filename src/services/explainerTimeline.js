@@ -227,6 +227,13 @@ export function clampExplainerTime(elapsedSec) {
   return n;
 }
 
+export function wrapExplainerLoopTime(elapsedSec) {
+  const n = Number(elapsedSec);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  const wrapped = n % EXPLAINER_DURATION_SEC;
+  return wrapped < 0 ? 0 : wrapped;
+}
+
 export function getChapterAtTime(elapsedSec) {
   const t = clampExplainerTime(elapsedSec);
   for (let i = 0; i < EXPLAINER_CHAPTERS.length; i += 1) {

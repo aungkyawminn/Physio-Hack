@@ -13,6 +13,7 @@ import {
 } from '../services/coastalLeaderboard.js';
 import { gameRoomAudio } from '../services/gameRoomAudio.js';
 import { soundEngine } from '../services/soundEngine.js';
+import { trackGameStart, trackGameComplete } from '../services/analytics.js';
 import { useAudioStore } from './audioStore.js';
 
 export const useGameRoomStore = defineStore('gameRoom', {
@@ -269,6 +270,11 @@ export const useGameRoomStore = defineStore('gameRoom', {
       } else {
         gameRoomAudio.resumeTrack();
       }
+      trackGameStart({
+        gameId: game.id,
+        inputMode: this.inputMode,
+        playMode: game.id === 'zen-paddle-rally' ? this.pingPongMode : 'solo',
+      });
     },
 
     pauseRound() {
@@ -406,6 +412,12 @@ export const useGameRoomStore = defineStore('gameRoom', {
       this.syncBodyState();
       gameRoomAudio.pauseTrack();
       gameRoomAudio.playRoundComplete();
+      trackGameComplete({
+        gameId: this.activeGameId,
+        score: summary?.score || 0,
+        isNewBest: result.isNewBest,
+        inputMode: this.inputMode,
+      });
     },
   },
 });

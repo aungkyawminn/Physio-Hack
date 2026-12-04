@@ -8,6 +8,7 @@
 
 export const PHYSIO_HACK_PROVISIONED_PROJECT_ID = 'gen-lang-client-0332673097';
 export const PHYSIO_HACK_CUSTOM_AUTH_DOMAIN = 'physiohack.com';
+export const PHYSIO_HACK_PROVISIONED_MEASUREMENT_ID = 'G-WNH66DPKTJ';
 
 const PLACEHOLDER_TOKENS = [
   'remixed-project-id',
@@ -27,6 +28,25 @@ function isPlaceholderValue(val) {
   if (!val) return true;
   const lower = val.toLowerCase();
   return PLACEHOLDER_TOKENS.some((token) => lower.includes(token));
+}
+
+/**
+ * Normalizes a Google Analytics 4 Measurement ID (`G-XXXXXXXXXX`), returning '' if empty or invalid.
+ */
+export function normalizeMeasurementId(rawMeasurementId) {
+  const cleaned = cleanEnvString(rawMeasurementId).toUpperCase();
+  if (!cleaned || isPlaceholderValue(cleaned)) return '';
+  return /^G-[A-Z0-9]{4,20}$/.test(cleaned) ? cleaned : '';
+}
+
+/**
+ * Builds the official Firebase Web Config endpoint URL used to dynamically discover
+ * `measurementId` from `appId` + `apiKey` when not hardcoded in local config.
+ */
+export function buildFirebaseDynamicWebConfigUrl(appId) {
+  const cleanAppId = cleanEnvString(appId);
+  if (!cleanAppId || isPlaceholderValue(cleanAppId)) return '';
+  return `https://firebase.googleapis.com/v1alpha/projects/-/apps/${encodeURIComponent(cleanAppId)}/webConfig`;
 }
 
 /**
@@ -109,7 +129,7 @@ export function isCustomFirebaseAuthDomain(authDomain, projectId = '') {
  * environment overrides on top of firebase-applet-config.json.
  *
  * For the provisioned Physio Hack project (`gen-lang-client-0332673097`), defaults `authDomain`
- * to `physiohack.com` so Google SSO displays `physiohack.com` instead of `gen-lang-client-*.firebaseapp.com`.
+ * to `physiohack.com` and `measurementId` to the linked GA4 stream (`G-WNH66DPKTJ`).
  */
 export function resolveFirebaseRuntimeConfig({ env = {}, applet = null } = {}) {
   const safeEnv = env || {};
@@ -162,8 +182,12 @@ export function resolveFirebaseRuntimeConfig({ env = {}, applet = null } = {}) {
     cleanEnvString(base.messagingSenderId) ||
     '';
   const appId = cleanEnvString(safeEnv.VITE_FIREBASE_APP_ID) || cleanEnvString(base.appId) || '';
+  const envMeasurementId = normalizeMeasurementId(safeEnv.VITE_FIREBASE_MEASUREMENT_ID);
+  const baseMeasurementId = normalizeMeasurementId(base.measurementId);
   const measurementId =
-    cleanEnvString(safeEnv.VITE_FIREBASE_MEASUREMENT_ID) || cleanEnvString(base.measurementId) || '';
+    envMeasurementId ||
+    baseMeasurementId ||
+    (projectId === PHYSIO_HACK_PROVISIONED_PROJECT_ID ? PHYSIO_HACK_PROVISIONED_MEASUREMENT_ID : '');
   const oAuthClientId =
     cleanEnvString(safeEnv.VITE_FIREBASE_OAUTH_CLIENT_ID) || cleanEnvString(base.oAuthClientId) || '';
   const recaptchaSiteKey =
@@ -174,7 +198,7 @@ export function resolveFirebaseRuntimeConfig({ env = {}, applet = null } = {}) {
   let source = 'applet-config';
   if (hasFullEnv) {
     source = 'env';
-  } else if (envAuthDomain || envDbId) {
+  } else if (envAuthDomain || envDbId || envMeasurementId) {
     source = 'applet-config+env';
   }
 

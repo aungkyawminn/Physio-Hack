@@ -2,8 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PHYSIO_HACK_CUSTOM_AUTH_DOMAIN,
+  PHYSIO_HACK_PROVISIONED_MEASUREMENT_ID,
   isFirebaseAuthProxyPath,
   normalizeAuthDomain,
+  normalizeMeasurementId,
+  buildFirebaseDynamicWebConfigUrl,
   isCustomFirebaseAuthDomain,
   resolveFirebaseRuntimeConfig,
   formatFirebaseAuthDiagnosticError,
@@ -75,11 +78,13 @@ test('isCustomFirebaseAuthDomain distinguishes custom domains from firebaseapp.c
   );
 });
 
-test('resolveFirebaseRuntimeConfig uses branded physiohack.com authDomain by default and honors explicit VITE_FIREBASE_AUTH_DOMAIN override', () => {
+test('resolveFirebaseRuntimeConfig uses branded physiohack.com authDomain and linked GA4 measurementId by default, honoring explicit overrides', () => {
   const baseResolved = resolveFirebaseRuntimeConfig({ env: {}, applet: MOCK_APPLET });
   assert.equal(baseResolved.projectId, 'gen-lang-client-0332673097');
   assert.equal(baseResolved.authDomain, PHYSIO_HACK_CUSTOM_AUTH_DOMAIN);
   assert.equal(baseResolved.authDomain, 'physiohack.com');
+  assert.equal(baseResolved.measurementId, PHYSIO_HACK_PROVISIONED_MEASUREMENT_ID);
+  assert.equal(baseResolved.measurementId, 'G-WNH66DPKTJ');
   assert.equal(
     baseResolved.defaultFirebaseAuthDomain,
     'gen-lang-client-0332673097.firebaseapp.com'
@@ -88,14 +93,25 @@ test('resolveFirebaseRuntimeConfig uses branded physiohack.com authDomain by def
   assert.equal(baseResolved.source, 'applet-config');
   assert.equal(baseResolved.firestoreDatabaseId, 'ai-studio-f4404869-ebe3-490e-b63c-98461428f3fa');
 
-  // Explicit override back to firebaseapp.com or subdomain works cleanly
+  // Explicit override back to firebaseapp.com or custom measurementId works cleanly
   const firebaseAppOverride = resolveFirebaseRuntimeConfig({
-    env: { VITE_FIREBASE_AUTH_DOMAIN: 'gen-lang-client-0332673097.firebaseapp.com' },
+    env: {
+      VITE_FIREBASE_AUTH_DOMAIN: 'gen-lang-client-0332673097.firebaseapp.com',
+      VITE_FIREBASE_MEASUREMENT_ID: 'g-custom9999',
+    },
     applet: MOCK_APPLET,
   });
   assert.equal(firebaseAppOverride.authDomain, 'gen-lang-client-0332673097.firebaseapp.com');
+  assert.equal(firebaseAppOverride.measurementId, 'G-CUSTOM9999');
   assert.equal(firebaseAppOverride.isCustomAuthDomain, false);
   assert.equal(firebaseAppOverride.source, 'applet-config+env');
+
+  assert.equal(normalizeMeasurementId(' g-wnh66dpktj '), 'G-WNH66DPKTJ');
+  assert.equal(normalizeMeasurementId('invalid-id'), '');
+  assert.equal(
+    buildFirebaseDynamicWebConfigUrl('1:237465878569:web:7c129bf56a20056d995c38'),
+    'https://firebase.googleapis.com/v1alpha/projects/-/apps/1%3A237465878569%3Aweb%3A7c129bf56a20056d995c38/webConfig'
+  );
 });
 
 test('resolveFirebaseRuntimeConfig supports full custom Firebase project env overrides and rejects unconfigured state', () => {

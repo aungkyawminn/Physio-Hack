@@ -327,7 +327,7 @@ function drawChapter2SolutionPhysio(ctx, cx, cy, scale, localT, pal) {
   ctx.font = `700 ${Math.round(9 * scale)}px "JetBrains Mono", monospace`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('EVIDENCE BASIS  ·  PUBMED  ·  NHS  ·  APTA  ·  AAO', cx, cy - 70 * scale);
+  ctx.fillText('EVIDENCE BASIS  ·  PUBMED  ·  NHS  ·  APTA  ·  AAO', cx, cy - 78 * scale);
 
   if (localT < 0.54) {
     // Part A: Autogenic Shrug & Drop
@@ -1097,9 +1097,9 @@ export function renderExplainerFrame(
   // 2. Top 6-Segment Story Progress Rail
   drawStoryProgressRail(ctx, width, Math.min(EXPLAINER_DURATION_SEC, elapsedSec), scale, pal);
 
-  // 3. Active Chapter Motion Graphics in upper-middle stage with clear sky below progress rail
+  // 3. Active Chapter Motion Graphics centered comfortably in upper-middle stage
   const stageCx = width * 0.5;
-  const stageCy = height * 0.39;
+  const stageCy = height * 0.41;
   const effectiveLocalT =
     elapsedSec === 0 && idlePulse > 0 ? 0.44 + 0.18 * Math.sin(idlePulse * 1.15) : frame.localT;
 
@@ -1120,46 +1120,39 @@ export function renderExplainerFrame(
   }
   ctx.restore();
 
-  // 4. Measured lower contrast scrim for razor-sharp English & Burmese captions
-  const scrimTop = height * 0.56;
+  // 4. Measured lower contrast scrim for crisp, compact 2-line captions
+  const scrimTop = height * 0.64;
   const scrim = ctx.createLinearGradient(0, scrimTop, 0, height);
   scrim.addColorStop(0, pal.scrim0);
-  scrim.addColorStop(0.36, pal.scrim1);
+  scrim.addColorStop(0.38, pal.scrim1);
   scrim.addColorStop(1, pal.scrim2);
   ctx.fillStyle = scrim;
   ctx.fillRect(0, scrimTop, width, height - scrimTop);
 
-  // 5. Localized Chapter Kicker, Headline & Subtitle
+  // 5. Clean Localized Headline + Concise 2-Line Max Subtitle (zero mechanical kicker clutter)
   const padX = Math.round(20 * scale);
   const maxTextW = width - padX * 2;
   const titleText = t(frame.chapter.titleKey);
   const captionText = t(frame.chapter.captionKey);
-  const kickerText = `${String(frame.chapterIndex + 1).padStart(2, '0')} · ${t(frame.chapter.kickerKey)}`;
-  const kickerColor = frame.chapter.phase === 'problem' ? pal.warm : pal.accent;
 
   ctx.save();
-  ctx.globalAlpha = Math.max(0.75, frame.chapterAlpha);
+  ctx.globalAlpha = Math.max(0.78, frame.chapterAlpha);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
 
-  const kickerFontSize = Math.max(10, Math.round(10.5 * scale));
-  ctx.fillStyle = kickerColor;
-  ctx.font = `700 ${kickerFontSize}px "JetBrains Mono", "Noto Sans Myanmar", sans-serif`;
-  ctx.fillText(kickerText, padX, height - Math.round((isBurmese ? 110 : 102) * scale));
-
-  const titleFontSize = Math.max(14, Math.round((isBurmese ? 15 : 17.5) * scale));
+  const titleFontSize = Math.max(13, Math.round((isBurmese ? 14.5 : 16.5) * scale));
   ctx.fillStyle = pal.ink;
   ctx.font = `700 ${titleFontSize}px "Plus Jakarta Sans", "Noto Sans Myanmar", sans-serif`;
   const titleLines = wrapTextLines(ctx, titleText, maxTextW, 1);
-  ctx.fillText(titleLines[0] || titleText, padX, height - Math.round((isBurmese ? 91 : 83) * scale));
+  ctx.fillText(titleLines[0] || titleText, padX, height - Math.round((isBurmese ? 70 : 62) * scale));
 
-  const captionFontSize = Math.max(11, Math.round((isBurmese ? 11.2 : 12) * scale));
-  const lineH = Math.round(captionFontSize * (isBurmese ? 1.54 : 1.36));
+  const captionFontSize = Math.max(11, Math.round((isBurmese ? 11 : 11.8) * scale));
+  const lineH = Math.round(captionFontSize * (isBurmese ? 1.5 : 1.35));
   ctx.fillStyle = pal.inkSub;
   ctx.font = `400 ${captionFontSize}px "DM Sans", "Noto Sans Myanmar", sans-serif`;
-  const captionLines = wrapTextLines(ctx, captionText, maxTextW, 3);
+  const captionLines = wrapTextLines(ctx, captionText, maxTextW, 2);
   captionLines.forEach((line, idx) => {
-    ctx.fillText(line, padX, height - Math.round((isBurmese ? 62 : 56) * scale) + idx * lineH);
+    ctx.fillText(line, padX, height - Math.round((isBurmese ? 45 : 40) * scale) + idx * lineH);
   });
 
   ctx.restore();

@@ -56,11 +56,13 @@ const resolvedConfig = resolveFirebaseRuntimeConfig({
 
 export const isFirebaseConfigured = Boolean(resolvedConfig);
 export const firebaseConfigSource = resolvedConfig?.source || 'unconfigured';
+export const firebaseRuntimeConfig = resolvedConfig ? Object.freeze({ ...resolvedConfig }) : null;
 export const firebaseAuthDiagnostics = Object.freeze({
   projectId: resolvedConfig?.projectId || '',
   authDomain: resolvedConfig?.authDomain || '',
   defaultFirebaseAuthDomain: resolvedConfig?.defaultFirebaseAuthDomain || '',
   isCustomAuthDomain: Boolean(resolvedConfig?.isCustomAuthDomain),
+  measurementId: resolvedConfig?.measurementId || '',
   oAuthClientId: resolvedConfig?.oAuthClientId || '',
   source: firebaseConfigSource,
 });
@@ -74,7 +76,11 @@ googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 if (isFirebaseConfigured) {
   try {
-    app = getApps().length > 0 ? getApps()[0] : initializeApp(resolvedConfig);
+    const sdkAppOptions = { ...resolvedConfig };
+    if (!sdkAppOptions.measurementId) {
+      delete sdkAppOptions.measurementId;
+    }
+    app = getApps().length > 0 ? getApps()[0] : initializeApp(sdkAppOptions);
     auth = getAuth(app);
     db = resolvedConfig.firestoreDatabaseId
       ? getFirestore(app, resolvedConfig.firestoreDatabaseId)

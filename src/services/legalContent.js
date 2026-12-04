@@ -77,8 +77,8 @@ export const LEGAL_DOCUMENTS = {
           body: 'If you voluntarily submit a review, bug report, or Pro billing waitlist request, we save your note and contact email in Firestore solely to respond and improve Physio Hack. Ephemeral 4-character multiplayer room codes store temporary WebRTC signaling data for peer-to-peer Zen Paddle Rally matches.',
         },
         {
-          heading: '5. No Advertising Trackers & Your Rights',
-          body: 'Physio Hack does not sell your personal data or embed third-party ad networks. To request export or permanent deletion of your signed-in cloud account and records, email us anytime at aungkyawminn.aya@gmail.com.',
+          heading: '5. Aggregated Analytics, Zero Ad Trackers & Your Rights',
+          body: 'Physio Hack uses Firebase Google Analytics solely for aggregated, non-personally-identifiable page and feature usage metrics (never webcam frames, pose landmarks, emails, or personal notes). We do not sell your personal data or embed third-party ad networks. To request export or permanent deletion of your signed-in cloud account and records, email us anytime at aungkyawminn.aya@gmail.com.',
         },
       ],
     },
@@ -103,8 +103,8 @@ export const LEGAL_DOCUMENTS = {
           body: 'အကြံပြုချက်၊ ပြဿနာသတင်းပို့ချက် သို့မဟုတ် Pro အသိပေးစာရင်း ပေးပို့သည့်အခါ ဝန်ဆောင်မှုတိုးတက်စေရန်နှင့် ပြန်လည်ဆက်သွယ်ရန်အတွက်သာ Firestore တွင် သိမ်းဆည်းပါသည်။ Zen Paddle Rally အွန်လိုင်း ၂ ဦးကစားခန်းကုဒ်များသည် စက်ချင်းတိုက်ရိုက် (WebRTC) ချိတ်ဆက်မှုအတွက် ယာယီသာ အသုံးပြုပါသည်။',
         },
         {
-          heading: '၅။ ကြော်ငြာအတွက် ဒေတာစုဆောင်းခြင်းမရှိခြင်းနှင့် သင့်အခွင့်အရေး',
-          body: 'Physio Hack သည် သင့်ကိုယ်ရေးအချက်အလက်များကို ရောင်းချခြင်း သို့မဟုတ် ပြင်ပကြော်ငြာခြေရာခံစနစ်များ ထည့်သွင်းခြင်း လုံးဝမပြုလုပ်ပါ။ Cloud အကောင့်ဒေတာ ထုတ်ယူလိုပါက သို့မဟုတ် အပြီးတိုင်ဖျက်လိုပါက aungkyawminn.aya@gmail.com သို့ အချိန်မရွေး ဆက်သွယ်နိုင်ပါသည်။',
+          heading: '၅။ အချုပ်အသုံးပြုမှုမှတ်တမ်း၊ ကြော်ငြာခြေရာခံမှုမရှိခြင်းနှင့် သင့်အခွင့်အရေး',
+          body: 'Physio Hack သည် စာမျက်နှာနှင့် လုပ်ဆောင်ချက် အသုံးပြုမှုအချုပ်ကို သိရှိရန်အတွက်သာ Firebase Google Analytics ကို အသုံးပြုပြီး ကင်မရာပုံရိပ်၊ ကိုယ်နေဟန်အချက်အလက် သို့မဟုတ် ကိုယ်ရေးမှတ်စုများကို လုံးဝမပေးပို့ပါ။ ကိုယ်ရေးအချက်အလက် ရောင်းချခြင်း သို့မဟုတ် ပြင်ပကြော်ငြာခြေရာခံစနစ်များ လုံးဝမပါဝင်ပါ။ Cloud အကောင့်ဒေတာ ထုတ်ယူလိုပါက သို့မဟုတ် အပြီးတိုင်ဖျက်လိုပါက aungkyawminn.aya@gmail.com သို့ အချိန်မရွေး ဆက်သွယ်နိုင်ပါသည်။',
         },
       ],
     },

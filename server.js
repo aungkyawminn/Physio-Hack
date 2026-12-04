@@ -71,6 +71,9 @@ function handleFirebaseInitJson(res) {
     storageBucket: runtimeFirebaseConfig.storageBucket,
     messagingSenderId: runtimeFirebaseConfig.messagingSenderId,
     appId: runtimeFirebaseConfig.appId,
+    ...(runtimeFirebaseConfig.measurementId
+      ? { measurementId: runtimeFirebaseConfig.measurementId }
+      : {}),
   };
   res.writeHead(200, {
     'Content-Type': 'application/json; charset=utf-8',

@@ -32,6 +32,7 @@ import {
   formatExplainerTime,
   getQuickResetState,
   getMoveIndexForCheckIn,
+  wrapExplainerLoopTime,
 } from '../../services/explainerTimeline.js';
 import { renderExplainerFrame } from '../../services/explainerRenderer.js';
 import { pianoEngine } from '../../services/pianoEngine.js';
@@ -65,9 +66,11 @@ const activeTab = ref('film');
 const inlineCanvasRef = ref(null);
 const cinemaCanvasRef = ref(null);
 const isPlaying = ref(false);
-const hasStartedOnce = ref(false);
+const userPausedManually = ref(false);
+const audioUnlockedByGesture = ref(false);
 const elapsedSec = ref(0);
-const pianoMuted = ref(!audioStore.isMusicAudible);
+// Start muted during silent visual auto-play; user can enable Piano or Voice anytime in 1 click
+const pianoMuted = ref(true);
 const pianoVolume = ref(0.58);
 const voiceEnabled = ref(false);
 const speechSupported = typeof window !== 'undefined' && 'speechSynthesis' in window;
@@ -90,8 +93,10 @@ const showMissingBurmeseVoiceNotice = computed(
 watch(
   () => audioStore.isMusicAudible,
   (audible) => {
-    pianoMuted.value = !audible;
-    pianoEngine.setMuted(!audible);
+    if (!audible) {
+      pianoMuted.value = true;
+      pianoEngine.setMuted(true);
+    }
   }
 );
 
@@ -118,15 +123,9 @@ let rawElapsedSec = 0;
 let uiSyncAccum = 0;
 let lastChapterIndex = -1;
 
-// Subtle living-poster loop when paused at t = 0
-let idleRafId = null;
-let idleLastMs = 0;
-let idlePulseSec = 0;
-
 const currentChapter = computed(() => getChapterAtTime(elapsedSec.value));
 const formattedCurrent = computed(() => formatExplainerTime(elapsedSec.value));
 const formattedTotal = computed(() => formatExplainerTime(EXPLAINER_DURATION_SEC));
-const isEnded = computed(() => !isPlaying.value && elapsedSec.value >= EXPLAINER_DURATION_SEC - 0.12);
 
 const resetState = computed(() => getQuickResetState(resetElapsed.value));
 const activeMove = computed(() => LANDING_MECHANISMS[selectedMoveIndex.value] || LANDING_MECHANISMS[0]);
@@ -218,9 +217,9 @@ function drawToCanvas(canvasEl) {
   renderExplainerFrame(ctx, rect.width, rect.height, rawElapsedSec, {
     locale: localeStore.locale,
     t: (key, params) => localeStore.t(key, params),
-    idlePulse: isPlaying.value ? 0 : Math.max(0.8, idlePulseSec),
+    idlePulse: 0,
     colorMode: themeStore.mode,
-    posterMode: !isPlaying.value && !hasStartedOnce.value && !cinemaOpen.value,
+    posterMode: false,
   });
   ctx.restore();
 }
@@ -232,53 +231,6 @@ function renderActiveCanvases() {
   if (activeTab.value === 'film' && inlineCanvasRef.value) {
     drawToCanvas(inlineCanvasRef.value);
   }
-}
-
-function stopIdleLoop() {
-  if (idleRafId) {
-    window.cancelAnimationFrame(idleRafId);
-    idleRafId = null;
-  }
-  idleLastMs = 0;
-}
-
-function idleLoop(nowMs) {
-  if (
-    isPlaying.value ||
-    rawElapsedSec > 0.05 ||
-    activeTab.value !== 'film' ||
-    props.suspended ||
-    document.hidden ||
-    prefersReducedMotion()
-  ) {
-    stopIdleLoop();
-    return;
-  }
-  if (!idleLastMs) idleLastMs = nowMs;
-  const elapsedMs = nowMs - idleLastMs;
-  // Gentle ~25fps living-poster cadence for minimal CPU usage
-  if (elapsedMs >= 40) {
-    idleLastMs = nowMs;
-    idlePulseSec += Math.min(0.1, elapsedMs / 1000);
-    renderActiveCanvases();
-  }
-  idleRafId = window.requestAnimationFrame(idleLoop);
-}
-
-function startIdleLoopIfEligible() {
-  if (
-    idleRafId ||
-    isPlaying.value ||
-    rawElapsedSec > 0.05 ||
-    activeTab.value !== 'film' ||
-    props.suspended ||
-    document.hidden ||
-    prefersReducedMotion()
-  ) {
-    return;
-  }
-  idleLastMs = 0;
-  idleRafId = window.requestAnimationFrame(idleLoop);
 }
 
 function stopFilmLoop() {
@@ -301,31 +253,29 @@ function filmLoop(nowMs) {
   rawElapsedSec += dt;
   uiSyncAccum += dt;
 
+  // Seamless continuous loop across the 30-second 6-chapter story reel
+  if (rawElapsedSec >= EXPLAINER_DURATION_SEC) {
+    rawElapsedSec = wrapExplainerLoopTime(rawElapsedSec);
+    lastChapterIndex = -1;
+    if (audioUnlockedByGesture.value && !pianoMuted.value && audioStore.isMusicAudible) {
+      pianoEngine.syncToTime(rawElapsedSec);
+    }
+  }
+
   const ch = getChapterAtTime(rawElapsedSec);
   if (ch.index !== lastChapterIndex) {
     lastChapterIndex = ch.index;
     elapsedSec.value = rawElapsedSec;
-    if (!pianoMuted.value && audioStore.isMusicAudible) {
+    if (audioUnlockedByGesture.value && !pianoMuted.value && audioStore.isMusicAudible) {
       pianoEngine.playChapterChime(ch.index);
     }
-    if (voiceEnabled.value) {
+    if (audioUnlockedByGesture.value && voiceEnabled.value) {
       speakChapter(ch);
     }
   }
 
-  if (rawElapsedSec >= EXPLAINER_DURATION_SEC) {
-    rawElapsedSec = EXPLAINER_DURATION_SEC;
-    elapsedSec.value = EXPLAINER_DURATION_SEC;
-    isPlaying.value = false;
-    pianoEngine.pause();
-    cancelVoiceover();
-    renderActiveCanvases();
-    stopFilmLoop();
-    return;
-  }
-
-  // Throttle reactive UI slider/clock updates to ~8Hz while canvas paints smoothly at 60fps
-  if (uiSyncAccum >= 0.12) {
+  // Throttle reactive UI slider/clock updates to ~4Hz while canvas paints smoothly at 60fps
+  if (uiSyncAccum >= 0.24) {
     uiSyncAccum = 0;
     elapsedSec.value = rawElapsedSec;
   }
@@ -334,22 +284,33 @@ function filmLoop(nowMs) {
   filmRafId = window.requestAnimationFrame(filmLoop);
 }
 
-function playFilm() {
-  stopIdleLoop();
-  if (rawElapsedSec >= EXPLAINER_DURATION_SEC - 0.12) {
+function syncAudioPlayback() {
+  if (!audioUnlockedByGesture.value) return;
+  if (isPlaying.value && !pianoMuted.value && audioStore.isMusicAudible) {
+    pianoEngine.setVolume(pianoVolume.value);
+    pianoEngine.setMuted(false);
+    pianoEngine.start(rawElapsedSec);
+  } else {
+    pianoEngine.pause();
+  }
+}
+
+function playFilm({ byUser = false } = {}) {
+  if (byUser) {
+    userPausedManually.value = false;
+    audioUnlockedByGesture.value = true;
+  }
+  if (rawElapsedSec >= EXPLAINER_DURATION_SEC - 0.05) {
     rawElapsedSec = 0;
     elapsedSec.value = 0;
   }
-  hasStartedOnce.value = true;
   isPlaying.value = true;
   uiSyncAccum = 0;
   const startCh = getChapterAtTime(rawElapsedSec);
   lastChapterIndex = startCh.index;
 
-  pianoEngine.setVolume(pianoVolume.value);
-  pianoEngine.setMuted(pianoMuted.value || !audioStore.isMusicAudible);
-  pianoEngine.start(rawElapsedSec);
-  if (voiceEnabled.value) {
+  syncAudioPlayback();
+  if (audioUnlockedByGesture.value && voiceEnabled.value) {
     speakChapter(startCh);
   }
   renderActiveCanvases();
@@ -359,21 +320,36 @@ function playFilm() {
   }
 }
 
-function pauseFilm() {
+function pauseFilm({ byUser = false } = {}) {
+  if (byUser) {
+    userPausedManually.value = true;
+  }
   isPlaying.value = false;
   elapsedSec.value = rawElapsedSec;
   stopFilmLoop();
   pianoEngine.pause();
   cancelVoiceover();
   renderActiveCanvases();
-  startIdleLoopIfEligible();
+}
+
+function autoResumeIfEligible() {
+  if (
+    activeTab.value === 'film' &&
+    !props.suspended &&
+    !document.hidden &&
+    !prefersReducedMotion() &&
+    !userPausedManually.value &&
+    !isPlaying.value
+  ) {
+    playFilm({ byUser: false });
+  }
 }
 
 function togglePlayFilm() {
   if (isPlaying.value) {
-    pauseFilm();
+    pauseFilm({ byUser: true });
   } else {
-    playFilm();
+    playFilm({ byUser: true });
   }
 }
 
@@ -381,19 +357,22 @@ function restartFilm() {
   rawElapsedSec = 0;
   elapsedSec.value = 0;
   lastChapterIndex = -1;
-  pianoEngine.syncToTime(0);
-  playFilm();
+  if (audioUnlockedByGesture.value) {
+    pianoEngine.syncToTime(0);
+  }
+  playFilm({ byUser: true });
 }
 
 function seekToTime(sec) {
-  stopIdleLoop();
-  const clamped = Math.max(0, Math.min(EXPLAINER_DURATION_SEC, Number(sec) || 0));
+  audioUnlockedByGesture.value = true;
+  const clamped = Math.max(0, Math.min(EXPLAINER_DURATION_SEC - 0.05, Number(sec) || 0));
   rawElapsedSec = clamped;
   elapsedSec.value = clamped;
-  hasStartedOnce.value = true;
   const ch = getChapterAtTime(clamped);
   lastChapterIndex = ch.index;
-  pianoEngine.syncToTime(clamped);
+  if (!pianoMuted.value && audioStore.isMusicAudible) {
+    pianoEngine.syncToTime(clamped);
+  }
   cancelVoiceover();
   if (isPlaying.value && voiceEnabled.value) {
     speakChapter(ch);
@@ -408,16 +387,22 @@ function handleScrubInput(event) {
 function jumpToChapter(chapter) {
   seekToTime(chapter.startSec);
   if (!isPlaying.value) {
-    playFilm();
+    playFilm({ byUser: true });
   }
 }
 
 function togglePianoMute() {
+  audioUnlockedByGesture.value = true;
   pianoMuted.value = !pianoMuted.value;
+  if (!pianoMuted.value && !audioStore.isMusicAudible) {
+    audioStore.setMuted(false);
+  }
   pianoEngine.setMuted(pianoMuted.value);
+  syncAudioPlayback();
 }
 
 function toggleVoiceover() {
+  audioUnlockedByGesture.value = true;
   voiceEnabled.value = !voiceEnabled.value;
   if (!voiceEnabled.value) {
     cancelVoiceover();
@@ -427,6 +412,7 @@ function toggleVoiceover() {
 }
 
 function openCinema() {
+  audioUnlockedByGesture.value = true;
   cinemaOpen.value = true;
   emit('cinema-change', true);
   nextTick(() => {
@@ -444,11 +430,8 @@ function closeCinema() {
 
 function switchTab(tabId) {
   if (activeTab.value === tabId) return;
-  if (activeTab.value === 'film') {
-    stopIdleLoop();
-    if (isPlaying.value) {
-      pauseFilm();
-    }
+  if (activeTab.value === 'film' && isPlaying.value) {
+    pauseFilm({ byUser: false });
   }
   if (activeTab.value === 'reset' && resetRunning.value) {
     stopQuickReset();
@@ -457,7 +440,7 @@ function switchTab(tabId) {
   nextTick(() => {
     renderActiveCanvases();
     if (tabId === 'film') {
-      startIdleLoopIfEligible();
+      autoResumeIfEligible();
     }
   });
 }
@@ -528,14 +511,8 @@ function handlePracticeMove() {
 
 function handleStartFromEnd() {
   closeCinema();
-  pauseFilm();
+  pauseFilm({ byUser: false });
   emit('start-camera');
-}
-
-function handleExploreGamesFromEnd() {
-  closeCinema();
-  pauseFilm();
-  emit('open-game-room');
 }
 
 function handleGlobalKeydown(e) {
@@ -547,11 +524,10 @@ function handleGlobalKeydown(e) {
 
 function handleVisibilityChange() {
   if (document.hidden) {
-    stopIdleLoop();
-    pauseFilm();
+    pauseFilm({ byUser: false });
     stopQuickReset();
   } else {
-    startIdleLoopIfEligible();
+    autoResumeIfEligible();
   }
 }
 
@@ -563,15 +539,14 @@ watch(
   () => props.suspended,
   (isSuspended) => {
     if (isSuspended) {
-      stopIdleLoop();
-      pauseFilm();
+      pauseFilm({ byUser: false });
       stopQuickReset();
       if (cinemaOpen.value) {
         cinemaOpen.value = false;
         emit('cinema-change', false);
       }
     } else {
-      startIdleLoopIfEligible();
+      autoResumeIfEligible();
     }
   }
 );
@@ -587,7 +562,7 @@ watch(
   () => localeStore.locale,
   () => {
     cancelVoiceover();
-    if (isPlaying.value && voiceEnabled.value) {
+    if (isPlaying.value && voiceEnabled.value && audioUnlockedByGesture.value) {
       speakChapter(getChapterAtTime(rawElapsedSec));
     }
   }
@@ -600,7 +575,7 @@ onMounted(() => {
   }
   nextTick(() => {
     renderActiveCanvases();
-    startIdleLoopIfEligible();
+    autoResumeIfEligible();
   });
   window.addEventListener('keydown', handleGlobalKeydown);
   window.addEventListener('resize', handleWindowResize);
@@ -608,7 +583,6 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
-  stopIdleLoop();
   stopFilmLoop();
   stopQuickReset();
   cancelVoiceover();
@@ -621,15 +595,14 @@ onUnmounted(() => {
   document.removeEventListener('visibilitychange', handleVisibilityChange);
 });
 
-  defineExpose({
+defineExpose({
   pauseAll() {
-    stopIdleLoop();
-    pauseFilm();
+    pauseFilm({ byUser: false });
     stopQuickReset();
   },
   playExplainer() {
     switchTab('film');
-    nextTick(() => playFilm());
+    nextTick(() => playFilm({ byUser: true }));
   },
   openGamesTab() {
     switchTab('games');
@@ -719,9 +692,9 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- TAB 1: 30-Second Bilingual Explainer Story Film (Progressive Disclosure) -->
-    <div v-if="activeTab === 'film'" class="p-3.5 flex flex-col gap-2.5">
-      <!-- 16:9 Interactive Video Stage -->
+    <!-- TAB 1: Auto-Playing 30-Second Bilingual Explainer Story Film (Constant Height, Zero Layout Shift) -->
+    <div v-if="activeTab === 'film'" class="p-3.5 flex flex-col gap-2">
+      <!-- 16:9 Live Auto-Playing Video Stage -->
       <div
         class="relative w-full aspect-[16/9] rounded-xl overflow-hidden border border-[var(--df-border)] bg-[var(--df-surface-soft)] dark:bg-[#0D171C] group"
       >
@@ -739,200 +712,138 @@ onUnmounted(() => {
           @keydown.enter.prevent="togglePlayFilm"
         />
 
-        <!-- Initial / Paused Non-Occluding Top-Right Play Trigger (Keeps Motion Art & Captions 100% Clear) -->
+        <!-- Subtle Non-Occluding Top-Right Resume Button (Shown ONLY when user pauses or reduced-motion is set) -->
         <div
-          v-if="!isPlaying && !isEnded"
-          class="pointer-events-none absolute inset-0 flex items-start justify-end p-3.5 pt-5"
+          v-if="!isPlaying"
+          class="pointer-events-none absolute inset-0 flex items-start justify-end p-3 pt-4"
         >
           <button
             type="button"
             data-testid="explainer-play-overlay-btn"
-            class="pointer-events-auto inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[var(--df-accent)] text-[var(--df-accent-fg)] font-semibold text-xs shadow-lg hover:brightness-105 transition-transform active:scale-[0.98] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--df-accent)]"
-            @click.stop="playFilm"
+            class="pointer-events-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--df-accent)] text-[var(--df-accent-fg)] font-semibold text-xs shadow-md hover:brightness-105 transition-transform active:scale-[0.98] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--df-accent)]"
+            @click.stop="playFilm({ byUser: true })"
           >
             <Play class="w-3.5 h-3.5 fill-current shrink-0" />
-            <span>
-              {{
-                hasStartedOnce
-                  ? localeStore.t('explainer.resumeFilm')
-                  : localeStore.t('explainer.watchFilm')
-              }}
-            </span>
-            <span class="font-mono-tabular text-[11px] opacity-90 pl-1.5 border-l border-current/30">
-              {{ formattedTotal }}
-            </span>
+            <span>{{ localeStore.t('explainer.resumeFilm') }}</span>
           </button>
-        </div>
-
-        <!-- High-Conversion End-Screen Overlay (When 30s Film Finishes) -->
-        <div
-          v-if="isEnded"
-          data-testid="explainer-end-overlay"
-          class="absolute inset-0 flex flex-col items-center justify-center p-4 sm:p-6 text-center bg-[var(--df-surface)]/92 dark:bg-[#0C161B]/92 backdrop-blur-xs"
-        >
-          <div class="max-w-sm space-y-2">
-            <h3 class="font-display text-lg sm:text-xl font-bold text-[var(--df-text)] tracking-tight">
-              {{ localeStore.t('explainer.endTitle') }}
-            </h3>
-            <p class="text-xs text-[var(--df-text-secondary)] leading-relaxed">
-              {{ localeStore.t('explainer.endSub') }}
-            </p>
-            <div class="pt-2 flex flex-wrap items-center justify-center gap-2">
-              <Button variant="primary" size="sm" data-testid="explainer-end-start-btn" @click="handleStartFromEnd">
-                <Play class="w-3.5 h-3.5 fill-current" />
-                <span>{{ localeStore.t('explainer.endStartCta') }}</span>
-              </Button>
-              <Button variant="secondary" size="sm" data-testid="explainer-end-games-btn" @click="handleExploreGamesFromEnd">
-                <Gamepad2 class="w-3.5 h-3.5 text-[var(--df-accent)]" />
-                <span>{{ localeStore.t('explainer.endGamesCta') }}</span>
-              </Button>
-              <Button variant="ghost" size="sm" data-testid="explainer-end-replay-btn" @click="restartFilm">
-                <RotateCcw class="w-3.5 h-3.5" />
-                <span>{{ localeStore.t('explainer.replayFilm') }}</span>
-              </Button>
-            </div>
-          </div>
         </div>
       </div>
 
-      <!-- Pre-Play Calm One-Liner (Hides Scrubber, 6 Chapter Pills & Audio Toolbar Until Started) -->
-      <div
-        v-if="!isPlaying && !hasStartedOnce"
-        class="flex items-center justify-between gap-3 px-0.5 pt-0.5 text-xs text-[var(--df-text-muted)]"
-      >
-        <p class="leading-snug min-w-0 flex-1">
-          {{ localeStore.t('explainer.posterHint') }}
-        </p>
+      <!-- Compact Single-Row 6-Chapter Bar (Never Wraps, Constant Height) -->
+      <div class="flex overflow-x-auto sm:grid sm:grid-cols-6 gap-1 no-scrollbar">
         <button
+          v-for="ch in EXPLAINER_CHAPTERS"
+          :key="ch.id"
           type="button"
-          data-testid="explainer-cinema-btn"
-          :aria-label="localeStore.t('explainer.expandCinema')"
-          class="h-7.5 px-2 rounded-lg inline-flex items-center gap-1 text-xs text-[var(--df-text-secondary)] hover:text-[var(--df-text)] hover:bg-[var(--df-surface-soft)] dark:hover:bg-[#1C2C34] transition-colors cursor-pointer whitespace-nowrap shrink-0"
-          @click="openCinema"
+          :data-testid="`explainer-chapter-${ch.index + 1}`"
+          :aria-current="currentChapter.id === ch.id ? 'step' : undefined"
+          :class="[
+            'px-2 sm:px-1 py-1 rounded-md text-[11px] font-medium whitespace-nowrap truncate text-center shrink-0 transition-colors cursor-pointer border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--df-accent)]',
+            currentChapter.id === ch.id
+              ? 'bg-emerald-50 dark:bg-[#1D3038] text-emerald-950 dark:text-[#F1F5F3] border-[var(--df-accent)]/70 font-semibold'
+              : 'bg-[var(--df-surface-soft)]/75 dark:bg-[#0F1B20]/70 text-[var(--df-text-muted)] border-transparent hover:text-[var(--df-text)] hover:bg-[var(--df-surface-elevated)] dark:hover:bg-[#17262D]',
+          ]"
+          @click="jumpToChapter(ch)"
         >
-          <Maximize2 class="w-3.5 h-3.5" />
-          <span class="hidden sm:inline">{{ localeStore.t('explainer.cinema') }}</span>
+          {{ ch.index + 1 }}. {{ localeStore.t(ch.shortKey) }}
         </button>
       </div>
 
-      <!-- Active Playback Controls (Revealed Smoothly Once User Plays) -->
-      <template v-else>
-        <!-- Timeline Scrubber + 6 Clickable 5-Second Story Chapters -->
-        <div class="space-y-1.5">
-          <div class="flex items-center gap-2.5">
-            <input
-              type="range"
-              min="0"
-              :max="EXPLAINER_DURATION_SEC"
-              step="0.2"
-              :value="elapsedSec"
-              :aria-label="localeStore.t('explainer.scrubAria')"
-              class="flex-1 h-1.5 rounded-full accent-[var(--df-accent)] bg-slate-300 dark:bg-[#21333B] cursor-pointer"
-              @input="handleScrubInput"
-            />
-            <span class="text-xs font-mono-tabular text-[var(--df-text-secondary)] shrink-0">
-              {{ formattedCurrent }} / {{ formattedTotal }}
-            </span>
-          </div>
+      <!-- Slim Single-Row Constant-Height Transport & Audio Bar -->
+      <div class="h-8 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            data-testid="explainer-toggle-play-btn"
+            :aria-label="isPlaying ? localeStore.t('explainer.pause') : localeStore.t('explainer.play')"
+            :title="isPlaying ? localeStore.t('explainer.pause') : localeStore.t('explainer.play')"
+            class="h-7 w-7 rounded-md inline-flex items-center justify-center bg-[var(--df-surface-soft)] dark:bg-[#16262E] text-[var(--df-text)] hover:text-[var(--df-accent)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--df-accent)]"
+            @click="togglePlayFilm"
+          >
+            <Pause v-if="isPlaying" class="w-3.5 h-3.5" />
+            <Play v-else class="w-3.5 h-3.5 fill-current text-[var(--df-accent)]" />
+          </button>
 
-          <div class="grid grid-cols-3 sm:grid-cols-6 gap-1">
-            <button
-              v-for="ch in EXPLAINER_CHAPTERS"
-              :key="ch.id"
-              type="button"
-              :data-testid="`explainer-chapter-${ch.index + 1}`"
-              :aria-current="currentChapter.id === ch.id ? 'step' : undefined"
-              :class="[
-                'px-1 py-1.5 rounded-lg text-[11px] font-medium truncate text-center transition-colors cursor-pointer border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--df-accent)]',
-                currentChapter.id === ch.id
-                  ? 'bg-emerald-50 dark:bg-[#1D3038] text-emerald-950 dark:text-[#F1F5F3] border-[var(--df-accent)]/70 font-semibold'
-                  : 'bg-[var(--df-surface-soft)]/75 dark:bg-[#0F1B20]/70 text-[var(--df-text-muted)] border-transparent hover:text-[var(--df-text)] hover:bg-[var(--df-surface-elevated)] dark:hover:bg-[#17262D]',
-              ]"
-              @click="jumpToChapter(ch)"
-            >
-              {{ ch.index + 1 }}. {{ localeStore.t(ch.shortKey) }}
-            </button>
-          </div>
+          <button
+            type="button"
+            :aria-label="localeStore.t('explainer.restart')"
+            :title="localeStore.t('explainer.restart')"
+            class="h-7 w-7 rounded-md inline-flex items-center justify-center text-[var(--df-text-muted)] hover:text-[var(--df-text)] hover:bg-[var(--df-surface-soft)] dark:hover:bg-[#1C2C34] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--df-accent)]"
+            @click="restartFilm"
+          >
+            <RotateCcw class="w-3.5 h-3.5" />
+          </button>
         </div>
 
-        <!-- Clean Transport Bar (No Duplicate Volume Slider) -->
-        <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[var(--df-border)]">
-          <div class="flex items-center gap-1.5">
-            <Button
-              :variant="isPlaying ? 'secondary' : 'primary'"
-              size="sm"
-              data-testid="explainer-toggle-play-btn"
-              @click="togglePlayFilm"
-            >
-              <Pause v-if="isPlaying" class="w-3.5 h-3.5" />
-              <Play v-else class="w-3.5 h-3.5 fill-current" />
-              <span>{{ isPlaying ? localeStore.t('explainer.pause') : localeStore.t('explainer.play') }}</span>
-            </Button>
-            <button
-              type="button"
-              :aria-label="localeStore.t('explainer.restart')"
-              :title="localeStore.t('explainer.restart')"
-              class="h-8 w-8 rounded-lg inline-flex items-center justify-center text-[var(--df-text-muted)] hover:text-[var(--df-text)] hover:bg-[var(--df-surface-soft)] dark:hover:bg-[#1C2C34] transition-colors cursor-pointer"
-              @click="restartFilm"
-            >
-              <RotateCcw class="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <div class="flex items-center gap-1">
-            <button
-              type="button"
-              :aria-label="pianoMuted ? localeStore.t('explainer.unmutePiano') : localeStore.t('explainer.mutePiano')"
-              class="h-8 px-2 rounded-lg inline-flex items-center gap-1 text-xs text-[var(--df-text-secondary)] hover:text-[var(--df-text)] hover:bg-[var(--df-surface-soft)] dark:hover:bg-[#1C2C34] transition-colors cursor-pointer whitespace-nowrap"
-              @click="togglePianoMute"
-            >
-              <VolumeX v-if="pianoMuted" class="w-3.5 h-3.5 text-rose-600 dark:text-rose-300" />
-              <Volume2 v-else class="w-3.5 h-3.5 text-[var(--df-accent)]" />
-              <span class="hidden sm:inline">{{ localeStore.t('explainer.pianoLabel') }}</span>
-            </button>
-
-            <button
-              v-if="speechSupported"
-              type="button"
-              data-testid="explainer-voice-toggle"
-              :aria-pressed="voiceEnabled"
-              :aria-label="voiceEnabled ? localeStore.t('explainer.disableVoice') : localeStore.t('explainer.enableVoice')"
-              :title="voiceEnabled ? localeStore.t('explainer.disableVoice') : localeStore.t('explainer.enableVoice')"
-              :class="[
-                'h-8 px-2 rounded-lg inline-flex items-center gap-1 text-xs transition-colors cursor-pointer whitespace-nowrap',
-                voiceEnabled
-                  ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 font-medium'
-                  : 'text-[var(--df-text-secondary)] hover:text-[var(--df-text)] hover:bg-[var(--df-surface-soft)] dark:hover:bg-[#1C2C34]',
-              ]"
-              @click="toggleVoiceover"
-            >
-              <Mic v-if="voiceEnabled" class="w-3.5 h-3.5 text-[var(--df-accent)]" />
-              <MicOff v-else class="w-3.5 h-3.5" />
-              <span class="hidden sm:inline">{{ localeStore.t('explainer.voiceLabel') }}</span>
-            </button>
-
-            <button
-              type="button"
-              data-testid="explainer-cinema-btn"
-              :aria-label="localeStore.t('explainer.expandCinema')"
-              class="h-8 px-2 rounded-lg inline-flex items-center gap-1 text-xs text-[var(--df-text-secondary)] hover:text-[var(--df-text)] hover:bg-[var(--df-surface-soft)] dark:hover:bg-[#1C2C34] transition-colors cursor-pointer whitespace-nowrap"
-              @click="openCinema"
-            >
-              <Maximize2 class="w-3.5 h-3.5" />
-              <span class="hidden sm:inline">{{ localeStore.t('explainer.cinema') }}</span>
-            </button>
-          </div>
+        <div class="flex items-center gap-2 flex-1 min-w-0">
+          <input
+            type="range"
+            min="0"
+            :max="EXPLAINER_DURATION_SEC"
+            step="0.2"
+            :value="elapsedSec"
+            :aria-label="localeStore.t('explainer.scrubAria')"
+            class="flex-1 min-w-[64px] h-1.5 rounded-full accent-[var(--df-accent)] bg-slate-300/90 dark:bg-[#21333B] cursor-pointer"
+            @input="handleScrubInput"
+          />
+          <span class="text-[11px] font-mono-tabular text-[var(--df-text-muted)] whitespace-nowrap shrink-0">
+            {{ formattedCurrent }} / {{ formattedTotal }}
+          </span>
         </div>
 
-        <p
-          v-if="showMissingBurmeseVoiceNotice"
-          data-testid="explainer-voice-notice"
-          role="status"
-          class="text-[11px] leading-relaxed text-amber-800 dark:text-amber-200 bg-amber-50/80 dark:bg-amber-950/35 border border-amber-500/30 rounded-lg px-2.5 py-1.5"
-        >
-          {{ localeStore.t('explainer.burmeseVoiceMissing') }}
-        </p>
-      </template>
+        <div class="flex items-center gap-0.5 shrink-0">
+          <button
+            type="button"
+            data-testid="explainer-piano-toggle"
+            :aria-pressed="!pianoMuted"
+            :aria-label="pianoMuted ? localeStore.t('explainer.unmutePiano') : localeStore.t('explainer.mutePiano')"
+            :title="pianoMuted ? localeStore.t('explainer.unmutePiano') : localeStore.t('explainer.mutePiano')"
+            :class="[
+              'h-7 px-2 rounded-md inline-flex items-center gap-1 text-[11px] transition-colors cursor-pointer whitespace-nowrap',
+              !pianoMuted
+                ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 font-medium'
+                : 'text-[var(--df-text-muted)] hover:text-[var(--df-text)] hover:bg-[var(--df-surface-soft)] dark:hover:bg-[#1C2C34]',
+            ]"
+            @click="togglePianoMute"
+          >
+            <VolumeX v-if="pianoMuted" class="w-3.5 h-3.5" />
+            <Volume2 v-else class="w-3.5 h-3.5 text-[var(--df-accent)]" />
+            <span class="hidden xl:inline">{{ localeStore.t('explainer.pianoLabel') }}</span>
+          </button>
+
+          <button
+            v-if="speechSupported"
+            type="button"
+            data-testid="explainer-voice-toggle"
+            :aria-pressed="voiceEnabled"
+            :aria-label="voiceEnabled ? localeStore.t('explainer.disableVoice') : localeStore.t('explainer.enableVoice')"
+            :title="String(showMissingBurmeseVoiceNotice ? localeStore.t('explainer.burmeseVoiceMissing') : (voiceEnabled ? localeStore.t('explainer.disableVoice') : localeStore.t('explainer.enableVoice')))"
+            :class="[
+              'h-7 px-2 rounded-md inline-flex items-center gap-1 text-[11px] transition-colors cursor-pointer whitespace-nowrap',
+              voiceEnabled
+                ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 font-medium'
+                : 'text-[var(--df-text-muted)] hover:text-[var(--df-text)] hover:bg-[var(--df-surface-soft)] dark:hover:bg-[#1C2C34]',
+            ]"
+            @click="toggleVoiceover"
+          >
+            <Mic v-if="voiceEnabled" class="w-3.5 h-3.5 text-[var(--df-accent)]" />
+            <MicOff v-else class="w-3.5 h-3.5" />
+            <span class="hidden xl:inline">{{ localeStore.t('explainer.voiceLabel') }}</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="explainer-cinema-btn"
+            :aria-label="localeStore.t('explainer.expandCinema')"
+            :title="localeStore.t('explainer.expandCinema')"
+            class="h-7 px-2 rounded-md inline-flex items-center gap-1 text-[11px] text-[var(--df-text-secondary)] hover:text-[var(--df-text)] hover:bg-[var(--df-surface-soft)] dark:hover:bg-[#1C2C34] transition-colors cursor-pointer whitespace-nowrap"
+            @click="openCinema"
+          >
+            <Maximize2 class="w-3.5 h-3.5" />
+            <span class="hidden sm:inline">{{ localeStore.t('explainer.cinema') }}</span>
+          </button>
+        </div>
+      </div>
     </div>
 
     <!-- TAB 2: Live 10-Second Guided Breath & Shoulder-Drop Mini-Widget -->
@@ -1160,41 +1071,13 @@ onUnmounted(() => {
               <canvas ref="cinemaCanvasRef" class="w-full h-full block cursor-pointer" @click="togglePlayFilm" />
 
               <div
-                v-if="!isPlaying && !isEnded"
+                v-if="!isPlaying"
                 class="pointer-events-none absolute inset-0 flex items-start justify-end p-5 pt-7"
               >
-                <Button variant="primary" size="md" class="pointer-events-auto shadow-lg" @click="playFilm">
+                <Button variant="primary" size="md" class="pointer-events-auto shadow-lg" @click="playFilm({ byUser: true })">
                   <Play class="w-4 h-4 fill-current" />
-                  <span>{{ hasStartedOnce ? localeStore.t('explainer.resumeFilm') : localeStore.t('explainer.watchFilm') }}</span>
+                  <span>{{ localeStore.t('explainer.resumeFilm') }}</span>
                 </Button>
-              </div>
-
-              <div
-                v-if="isEnded"
-                class="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-[var(--df-surface)]/92 dark:bg-[#0C161B]/92 backdrop-blur-xs"
-              >
-                <div class="max-w-md space-y-2.5">
-                  <h3 class="font-display text-2xl font-bold text-[var(--df-text)]">
-                    {{ localeStore.t('explainer.endTitle') }}
-                  </h3>
-                  <p class="text-sm text-[var(--df-text-secondary)]">
-                    {{ localeStore.t('explainer.endSub') }}
-                  </p>
-                  <div class="pt-2 flex flex-wrap items-center justify-center gap-2.5">
-                    <Button variant="primary" size="md" @click="handleStartFromEnd">
-                      <Play class="w-4 h-4 fill-current" />
-                      <span>{{ localeStore.t('explainer.endStartCta') }}</span>
-                    </Button>
-                    <Button variant="secondary" size="md" @click="handleExploreGamesFromEnd">
-                      <Gamepad2 class="w-4 h-4 text-[var(--df-accent)]" />
-                      <span>{{ localeStore.t('explainer.endGamesCta') }}</span>
-                    </Button>
-                    <Button variant="ghost" size="md" @click="restartFilm">
-                      <RotateCcw class="w-4 h-4" />
-                      <span>{{ localeStore.t('explainer.replayFilm') }}</span>
-                    </Button>
-                  </div>
-                </div>
               </div>
             </div>
 
